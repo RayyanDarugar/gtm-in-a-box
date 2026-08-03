@@ -152,8 +152,17 @@ export async function importPlaybooks(
   // ---- child rows: delete then reinsert, so re-running is exact ----
   const playbookIds = [...idByHash.values()]
   if (playbookIds.length) {
-    await db.from('playbook_motions').delete().in('playbook_id', playbookIds)
-    await db.from('assets').delete().in('playbook_id', playbookIds)
+    const { error: dmErr } = await db
+      .from('playbook_motions')
+      .delete()
+      .in('playbook_id', playbookIds)
+    if (dmErr) throw new Error(`delete playbook_motions: ${dmErr.message}`)
+
+    const { error: daErr } = await db
+      .from('assets')
+      .delete()
+      .in('playbook_id', playbookIds)
+    if (daErr) throw new Error(`delete assets: ${daErr.message}`)
   }
 
   const motionRows = prepared.flatMap((p) => {
