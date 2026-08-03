@@ -1,0 +1,103 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { confidenceRank } from '@/lib/brand'
+import type {
+  Confidence,
+  Contributor,
+  Jtbd,
+  MotionSlug,
+  PlaybookWithRelations,
+} from '@/lib/types'
+import { UNCATEGORIZED_SLUG } from '@/lib/import/seed'
+
+export const PLAYBOOK_SELECT = `
+  *,
+  contributors ( id, name, normalized_name, email, bio ),
+  assets ( id, playbook_id, url, label, kind ),
+  playbook_motions ( motion_slug )
+`
+
+export function mapPlaybookRow(row: unknown): PlaybookWithRelations {
+  const r = row as Record<string, unknown> & {
+    contributors: Contributor | null
+    assets: PlaybookWithRelations['assets'] | null
+    playbook_motions: { motion_slug: MotionSlug }[] | null
+  }
+  return {
+    ...(r as unknown as PlaybookWithRelations),
+    contributor: r.contributors ?? null,
+    assets: r.assets ?? [],
+    motions: (r.playbook_motions ?? []).map((m) => m.motion_slug),
+  }
+}
+
+export type JtbdSummary = Jtbd & {
+  playbook_count: number
+  top_confidence: Confidence | null
+}
+
+/** All library-visible jobs with coverage stats. Excludes the admin bucket. */
+export async function getJtbdList(db: SupabaseClient): Promise<JtbdSummary[]> {
+  const { data: jtbdRows, error } = await db
+    .from('jtbd')
+    .select('*')
+    .neq('slug', UNCATEGORIZED_SLUG)
+    .order('sort_order')
+  if (error) throw new Error(`getJtbdList: ${error.message}`)
+
+  const { data: pbRows, error: pErr } = await db
+    .from('playbooks')
+    .select('jtbd_id, confidence')
+    .eq('status', 'published')
+  if (pErr) throw new Error(`getJtbdList playbooks: ${pErr.message}`)
+
+  // Count every published playbook, but collect confidences separately —
+  // a playbook with no stated confidence still counts as coverage.
+  const counts = new Map<string, number>()
+  const confidencesByJtbd = new Map<string, Confidence[]>()
+  for (const p of pbRows ?? []) {
+    const key = p.jtbd_id as string
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+    if (p.confidence) {
+      confidencesByJtbd.set(key, [
+        ...(confidencesByJtbd.get(key) ?? []),
+        p.confidence as Confidence,
+      ])
+    }
+  }
+
+  return (jtbdRows ?? []).map((j) => {
+    const id = j.id as string
+    const top = (confidencesByJtbd.get(id) ?? []).reduce<Confidence | null>(
+      (best, c) => (confidenceRank(c) > confidenceRank(best) ? c : best),
+      null,
+    )
+    return {
+      ...(j as Jtbd),
+      playbook_count: counts.get(id) ?? 0,
+      top_confidence: top,
+    }
+  })
+}
+
+export async function getJtbdBySlug(
+  db: SupabaseClient,
+  slug: string,
+): Promise<Jtbd | null> {
+  const { data, error } = await db.from('jtbd').select('*').eq('slug', slug).maybeSingle()
+  if (error) throw new Error(`getJtbdBySlug: ${error.message}`)
+  return (data as Jtbd) ?? null
+}
+
+/** Published playbooks only. needs_review rows must never reach a prompt. */
+export async function getPlaybooksForJtbd(
+  db: SupabaseClient,
+  jtbdId: string,
+): Promise<PlaybookWithRelations[]> {
+  const { data, error } = await db
+    .from('playbooks')
+    .select(PLAYBOOK_SELECT)
+    .eq('jtbd_id', jtbdId)
+    .eq('status', 'published')
+  if (error) throw new Error(`getPlaybooksForJtbd: ${error.message}`)
+  return (data ?? []).map(mapPlaybookRow)
+}
