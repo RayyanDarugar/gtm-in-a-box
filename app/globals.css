@@ -1,1 +1,34 @@
 @import 'tailwindcss';
+
+:root {
+  /* Ground */
+  --navy: #0e3245;
+  --surface: #ffffff;
+  --surface-subtle: #f8fcff;
+  --surface-muted: #f1f9ff;
+  --border: #dadad9;
+  --ink: #25221d;
+  --ink-muted: #55534f;
+
+  /* Accents */
+  --persimmon: #ff6f50;
+  --golden: #ffce58;
+  --biloba: #b7adf0;
+  --mint: #91eba8;
+  --salmon: #ff9a84;
+
+  /* Semantic — confidence ramp */
+  --confidence-unproven: #b6b5b3;
+  --confidence-directional: var(--golden);
+  --confidence-validated: var(--mint);
+  --confidence-repeated: var(--persimmon);
+
+  /* Semantic — coverage gap */
+  --gap: var(--salmon);
+}
+
+body {
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-family: var(--font-poppins), system-ui, sans-serif;
+}
