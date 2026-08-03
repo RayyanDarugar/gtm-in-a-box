@@ -499,13 +499,24 @@ Sequenced so a demo-worthy slice stands well before the deadline and later phase
 | **3** | Handoff document, contribute form, hive directory | The living-system half. |
 | **4** | Document/URL context ingestion, brand polish | Refinement. |
 
-Brand assets (super{set} colors, fonts, logo) land in `brand-files/`; a `brand.md` is derived from them and the design system is built on CSS variables so corrections are cheap.
+### Brand
+
+Assets are in `brand-files/`: `brand.md` (a Peek scrape of superset.com — CSS despite the extension) plus the geometric shape icon set as PNGs.
+
+Extracted tokens:
+
+- **Type** — Poppins for all structural type (400/500/600); Space Mono for small body and captions. Scale: 12 / 14 / 16 / 18 / 20 / 24 / 40 / 48 / 80. Line height 1.2 on headings, 1.5 on body, 1.0 on mono.
+- **Ground** — `#0e3245` dark navy; white and near-white surfaces (`#f8fcff`, `#f1f9ff`, `#f2f2f2`).
+- **Accents** — persimmon `#ff6f50`, golden tainoi `#ffce58`, biloba flower `#b7adf0`, magic mint `#91eba8`, light salmon `#ff9a84`. These map to the shape icons shipped alongside.
+- **Semantic use in this app** — confidence badges take the accent ramp (`unproven` → gray, `directional` → golden tainoi, `validated_once` → magic mint, `repeated_successfully` → persimmon). Zero-coverage gap states use light salmon.
+
+The scrape dumps 34 colors with no hierarchy; **curate down to a working palette rather than importing wholesale.** Everything routes through CSS variables in `app/globals.css` so corrections stay a one-file change.
 
 ---
 
 ## 11. Open Items
 
-1. **Brand assets** — to be dropped into `brand-files/`. Phase 1 builds against neutral tokens; Phase 4 applies the real palette. Not blocking.
+1. ~~**Brand assets**~~ — **resolved.** Delivered in `brand-files/`; tokens extracted into §10. Poppins / Space Mono must be loaded via `next/font` in Phase 1 so type is right from the start; palette application can wait for Phase 4.
 2. **Per-function guides** — being written in parallel. The `content/guides/` contract is defined; absence is non-blocking.
-3. **Repository** — a public GitHub repo is to be created and shared for collaboration. Not yet initialized locally.
+3. **Repository** — initialized locally. A public GitHub remote is still to be created and shared for collaboration. **Note before pushing:** the committed XLSX contains named portfolio-company strategy detail. Content being open was an explicit decision (§2), but a public push is the point at which it leaves the building.
 4. **Collaborator lane** — a second developer is expected. Module boundaries (`lib/import/`, `lib/prompts/`, `app/api/`) are drawn so work can split cleanly, but no specific division has been agreed.
