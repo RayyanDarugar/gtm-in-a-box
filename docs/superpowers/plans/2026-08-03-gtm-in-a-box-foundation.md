@@ -3107,6 +3107,7 @@ Create `app/(auth)/actions.ts`:
 
 import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
 import { generateInviteCode } from '@/lib/invite-code'
 import { slugify } from '@/lib/import/normalize'
 
@@ -3137,18 +3138,24 @@ export async function signUp(formData: FormData) {
   const userId = data.user?.id
   if (!userId) return { error: 'Sign-up did not return a user.' }
 
+  // Bootstrap runs on the service client by necessity: RLS on orgs and
+  // profiles keys off current_org_id(), which reads the profiles row that
+  // does not exist yet. Looking up an invite code through the anon client
+  // would also require a permissive orgs SELECT policy, which would expose
+  // every tenant's ICP and positioning to every signed-up user.
+  const admin = createServiceClient()
   let orgId: string
 
   if (inviteCode) {
-    const { data: org, error: findErr } = await supabase
+    const { data: org, error: findErr } = await admin
       .from('orgs')
       .select('id')
       .eq('invite_code', inviteCode)
       .maybeSingle()
     if (findErr || !org) return { error: 'That invite code does not match a workspace.' }
-    orgId = org.id
+    orgId = org.id as string
   } else {
-    const { data: org, error: createErr } = await supabase
+    const { data: org, error: createErr } = await admin
       .from('orgs')
       .insert({
         name: companyName,
@@ -3158,10 +3165,10 @@ export async function signUp(formData: FormData) {
       .select('id')
       .single()
     if (createErr || !org) return { error: createErr?.message ?? 'Could not create workspace.' }
-    orgId = org.id
+    orgId = org.id as string
   }
 
-  const { error: profileErr } = await supabase
+  const { error: profileErr } = await admin
     .from('profiles')
     .insert({ id: userId, org_id: orgId, email, full_name: fullName })
   if (profileErr) return { error: profileErr.message }
