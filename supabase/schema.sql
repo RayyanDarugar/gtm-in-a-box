@@ -175,7 +175,7 @@ create policy kb_read on jtbd             for select to authenticated using (tru
 create policy kb_read on motions          for select to authenticated using (true);
 create policy kb_read on companies        for select to authenticated using (true);
 create policy kb_read on contributors     for select to authenticated using (true);
-create policy kb_read on playbooks        for select to authenticated using (true);
+create policy kb_read on playbooks        for select to authenticated using (status = 'published');
 create policy kb_read on playbook_motions for select to authenticated using (true);
 create policy kb_read on assets           for select to authenticated using (true);
 

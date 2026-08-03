@@ -90,10 +90,24 @@ export function buildPlaybookRow(
   }
 }
 
+/**
+ * Given the sheet-sourced hashes currently in the table and the hashes about
+ * to be imported, returns the existing hashes that no longer appear in the
+ * incoming set — i.e. the rows a straight upsert would orphan because their
+ * content (and therefore their hash) changed underneath them.
+ */
+export function hashesToDelete(
+  existingHashes: string[],
+  incomingHashes: string[],
+): string[] {
+  const incoming = new Set(incomingHashes)
+  return existingHashes.filter((h) => !incoming.has(h))
+}
+
 export async function importPlaybooks(
   db: SupabaseClient,
   raws: RawPlaybook[],
-): Promise<{ inserted: number; updated: number; needsReview: number }> {
+): Promise<{ inserted: number; updated: number; needsReview: number; deleted: number }> {
   const { data: jtbdRows, error: jErr } = await db.from('jtbd').select('id, slug')
   if (jErr) throw new Error(`load jtbd: ${jErr.message}`)
   const jtbdBySlug = new Map<string, string>(
@@ -149,6 +163,29 @@ export async function importPlaybooks(
     (upserted ?? []).map((r) => [r.source_hash as string, r.id as string]),
   )
 
+  // ---- reconciliation: remove sheet rows the upsert orphaned ----
+  // A row's source_hash changes whenever its content changes, so an edited
+  // row upserts as a new insert and leaves its old hash behind. Delete every
+  // sheet-sourced hash that is not in this import's incoming set. `assets`
+  // and `playbook_motions` cascade on delete, so no manual cleanup needed.
+  // in_app playbooks are never touched — this only ever filters on
+  // source = 'sheet'.
+  const incomingHashes = prepared.map((p) => p.row.source_hash)
+  const staleHashes = hashesToDelete([...existingHashes], incomingHashes)
+  let deleted = 0
+  if (staleHashes.length) {
+    const deleteQuery = db.from('playbooks').delete().eq('source', 'sheet')
+    const { error: rErr } = incomingHashes.length
+      ? await deleteQuery.not(
+          'source_hash',
+          'in',
+          `(${incomingHashes.map((h) => `"${h}"`).join(',')})`,
+        )
+      : await deleteQuery
+    if (rErr) throw new Error(`reconcile stale playbooks: ${rErr.message}`)
+    deleted = staleHashes.length
+  }
+
   // ---- child rows: delete then reinsert, so re-running is exact ----
   const playbookIds = [...idByHash.values()]
   if (playbookIds.length) {
@@ -189,6 +226,7 @@ export async function importPlaybooks(
   return {
     inserted,
     updated: prepared.length - inserted,
+    deleted,
     needsReview: prepared.filter((p) => p.row.status === 'needs_review').length,
   }
 }

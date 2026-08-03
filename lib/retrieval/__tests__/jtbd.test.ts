@@ -62,4 +62,16 @@ describe('mapPlaybookRow', () => {
     expect(mapPlaybookRow(bare).assets).toEqual([])
     expect(mapPlaybookRow(bare).motions).toEqual([])
   })
+
+  it('orders assets by id regardless of the order PostgREST returns them in', () => {
+    const assets = [
+      { id: 'a3', playbook_id: 'pb-1', url: 'https://c.com', label: 'c', kind: 'site' },
+      { id: 'a1', playbook_id: 'pb-1', url: 'https://a.com', label: 'a', kind: 'site' },
+      { id: 'a2', playbook_id: 'pb-1', url: 'https://b.com', label: 'b', kind: 'site' },
+    ]
+    const shuffled = { ...row, assets }
+    const reversed = { ...row, assets: [...assets].reverse() }
+    expect(mapPlaybookRow(shuffled).assets.map((a) => a.id)).toEqual(['a1', 'a2', 'a3'])
+    expect(mapPlaybookRow(reversed).assets.map((a) => a.id)).toEqual(['a1', 'a2', 'a3'])
+  })
 })

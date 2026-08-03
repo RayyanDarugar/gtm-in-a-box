@@ -115,8 +115,8 @@ function canonicalizePlaybook(p: PlaybookWithRelations): string {
     p.what_did_not_work ?? '',
     p.evidence ?? '',
     p.customization ?? '',
-    p.assets.map((a) => a.url ?? a.label ?? '').join(','),
-  ].join(':')
+    p.assets.map((a) => a.url ?? a.label ?? '').join('\0'),
+  ].join('\0')
 }
 
 /**

@@ -22,10 +22,14 @@ export function mapPlaybookRow(row: unknown): PlaybookWithRelations {
     assets: PlaybookWithRelations['assets'] | null
     playbook_motions: { motion_slug: MotionSlug }[] | null
   }
+  // PostgREST does not guarantee embedded-row order. Sort by id so the
+  // corpus serialization (and its cache prefix / hash) is stable across
+  // re-imports, which delete and reinsert every asset row.
+  const assets = [...(r.assets ?? [])].sort((a, b) => a.id.localeCompare(b.id))
   return {
     ...(r as unknown as PlaybookWithRelations),
     contributor: r.contributors ?? null,
-    assets: r.assets ?? [],
+    assets,
     motions: (r.playbook_motions ?? []).map((m) => m.motion_slug),
   }
 }
@@ -83,6 +87,7 @@ export async function getJtbdBySlug(
   db: SupabaseClient,
   slug: string,
 ): Promise<Jtbd | null> {
+  if (slug === UNCATEGORIZED_SLUG) return null
   const { data, error } = await db.from('jtbd').select('*').eq('slug', slug).maybeSingle()
   if (error) throw new Error(`getJtbdBySlug: ${error.message}`)
   return (data as Jtbd) ?? null

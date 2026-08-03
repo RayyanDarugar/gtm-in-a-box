@@ -29,7 +29,7 @@ async function main() {
   console.log('Importing playbooks')
   const result = await importPlaybooks(db, wb.playbooks)
   console.log(
-    `  ${result.inserted} inserted, ${result.updated} updated, ${result.needsReview} quarantined for review`,
+    `  ${result.inserted} inserted, ${result.updated} updated, ${result.deleted} deleted, ${result.needsReview} quarantined for review`,
   )
 
   console.log('Applying guides')

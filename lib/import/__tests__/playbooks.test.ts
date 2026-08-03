@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPlaybookRow } from '@/lib/import/playbooks'
+import { buildPlaybookRow, hashesToDelete } from '@/lib/import/playbooks'
 import type { RawPlaybook } from '@/lib/import/read-xlsx'
 
 const JTBD_BY_SLUG = new Map<string, string>([
@@ -88,5 +88,24 @@ describe('buildPlaybookRow', () => {
 
   it('always marks the source as sheet', () => {
     expect(buildPlaybookRow(raw(), JTBD_BY_SLUG).row.source).toBe('sheet')
+  })
+})
+
+describe('hashesToDelete', () => {
+  it('deletes nothing when the incoming set matches the existing set', () => {
+    expect(hashesToDelete(['a', 'b'], ['b', 'a'])).toEqual([])
+  })
+
+  it('flags the stale hash left behind when a row is edited', () => {
+    // "b" was edited and re-imported as "c"; "b" is now orphaned.
+    expect(hashesToDelete(['a', 'b'], ['a', 'c'])).toEqual(['b'])
+  })
+
+  it('flags every existing hash when the incoming set is empty', () => {
+    expect(hashesToDelete(['a', 'b'], [])).toEqual(['a', 'b'])
+  })
+
+  it('flags nothing when there was nothing existing', () => {
+    expect(hashesToDelete([], ['a', 'b'])).toEqual([])
   })
 })
