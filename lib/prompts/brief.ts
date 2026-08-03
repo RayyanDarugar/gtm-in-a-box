@@ -119,8 +119,19 @@ function canonicalizePlaybook(p: PlaybookWithRelations): string {
   ].join(':')
 }
 
-export function corpusHash(playbooks: PlaybookWithRelations[]): string {
-  const canonical = sortPlaybooks(playbooks).map(canonicalizePlaybook).join('|')
+/**
+ * Hashes exactly what `serializeCorpus` emits and nothing else: the jtbd
+ * fields that appear in the corpus (title, so_that, guide_md), followed by
+ * the published playbooks in their canonical sort order. `needs_review`
+ * playbooks are filtered out first, matching `serializeCorpus`'s filter, so
+ * editing a quarantined playbook — which never reaches the model — does not
+ * change the hash.
+ */
+export function corpusHash(jtbd: Jtbd, playbooks: PlaybookWithRelations[]): string {
+  const jtbdPart = [jtbd.title, jtbd.so_that, jtbd.guide_md ?? ''].join(':')
+  const published = playbooks.filter((p) => p.status === 'published')
+  const playbooksPart = sortPlaybooks(published).map(canonicalizePlaybook).join('|')
+  const canonical = `${jtbdPart}||${playbooksPart}`
   return createHash('sha256').update(canonical).digest('hex')
 }
 

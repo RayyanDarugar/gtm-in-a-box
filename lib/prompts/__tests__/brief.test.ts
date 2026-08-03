@@ -99,13 +99,27 @@ describe('serializeCorpus', () => {
 
 describe('corpusHash', () => {
   it('is stable regardless of input ordering', () => {
-    expect(corpusHash([pb({ id: 'a' }), pb({ id: 'b' })])).toBe(
-      corpusHash([pb({ id: 'b' }), pb({ id: 'a' })]),
+    expect(corpusHash(jtbd, [pb({ id: 'a' }), pb({ id: 'b' })])).toBe(
+      corpusHash(jtbd, [pb({ id: 'b' }), pb({ id: 'a' })]),
     )
   })
 
   it('changes when a playbook changes', () => {
-    expect(corpusHash([pb()])).not.toBe(corpusHash([pb({ evidence: 'new' })]))
+    expect(corpusHash(jtbd, [pb()])).not.toBe(corpusHash(jtbd, [pb({ evidence: 'new' })]))
+  })
+
+  it('changes when jtbd.guide_md changes', () => {
+    const withGuide = { ...jtbd, guide_md: '# How to build a list' }
+    expect(corpusHash(jtbd, [pb()])).not.toBe(corpusHash(withGuide, [pb()]))
+  })
+
+  it('does not change when a needs_review playbook is added', () => {
+    const published = corpusHash(jtbd, [pb()])
+    const withQuarantined = corpusHash(jtbd, [
+      pb(),
+      pb({ id: 'pb-bad', status: 'needs_review' }),
+    ])
+    expect(withQuarantined).toBe(published)
   })
 })
 
