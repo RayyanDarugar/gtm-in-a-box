@@ -19,8 +19,11 @@
 - **`output_config: { effort: 'high' }` on every call path in this plan.** Effort tuning is a later phase.
 - **Prompt block order is `system → corpus → org context → task`,** with the `cache_control` breakpoint on the corpus block and nothing volatile before it. This is a correctness requirement, not an optimization.
 - **Playbooks with `status = 'needs_review'` must never enter an LLM prompt.** They contain unresolved placeholders.
+- **Quarantine and confidence are independent signals — this is deliberate.** `status` becomes `needs_review` when a `[NEED FROM …]` placeholder appears in *any* field, but `confidence` is nulled only when the placeholder is in the **confidence** field itself. A row can therefore be quarantined while retaining a stated confidence of `validated_once`. On the real source data this affects 8 of 10 quarantined rows. Ruled by the project owner on 2026-08-03: the contributor's stated rating is real data and is not discarded because a different field is incomplete. Both facts are true and both are recorded. Do not "fix" this.
 - **Normalization happens in the importer, never in the UI.**
-- **`SUPABASE_SERVICE_ROLE_KEY` is server-only.** It must never be imported into a client component or a file without `import 'server-only'`.
+- **`SUPABASE_SERVICE_ROLE_KEY` is server-only.** It must never reach a browser bundle.
+  - `lib/supabase/server.ts` uses `import 'server-only'` (build-time guard). It is only ever imported from Next.js server code.
+  - `lib/supabase/service.ts` **must not** use `import 'server-only'`. That package's `default` export condition throws unconditionally, and `scripts/import.ts` (Task 9) imports `createServiceClient` under `tsx`, outside Next.js — the marker would hard-break the importer. It uses a runtime browser guard instead: `if (typeof window !== 'undefined') throw`. Verified empirically 2026-08-03.
 - **Enum values are exactly** — `stage`: `pre_idea_concept` | `early_build_prelaunch` | `launched_early_traction` | `scaling`; `company_type`: `b2b_saas` | `consumer` | `dev_tool_infra` | `other`; `confidence`: `unproven` | `directional` | `validated_once` | `repeated_successfully`.
 - **Commit after every task.** Conventional commit prefixes (`feat:`, `test:`, `chore:`).
 
