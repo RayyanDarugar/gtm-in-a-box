@@ -45,32 +45,47 @@ export interface WorkbookData {
   playbooks: RawPlaybook[]
 }
 
-/** ExcelJS cells may be strings, numbers, or rich-text objects. Flatten to text. */
-function cellText(cell: ExcelJS.Cell | undefined): string | null {
-  if (!cell) return null
-  const v = cell.value
+/**
+ * Flatten an ExcelJS cell value to plain text. Cell values may be strings,
+ * numbers, booleans, rich-text objects, hyperlink objects ({text, hyperlink,
+ * tooltip}), or formula objects ({formula, result, ...}) whose cached
+ * `result` can itself be any of the above shapes. Recurse through the same
+ * handling for formula results and hyperlink text so nested shapes get
+ * identical treatment to a direct cell value. Any genuinely unrecognized
+ * object shape returns null rather than a stringified `[object Object]`.
+ */
+function valueToText(v: unknown): string | null {
   if (v == null) return null
   if (typeof v === 'string') return v.trim() || null
   if (typeof v === 'number' || typeof v === 'boolean') return String(v)
-  if (typeof v === 'object' && 'richText' in v) {
-    return (v.richText as { text: string }[]).map((r) => r.text).join('').trim() || null
+  if (typeof v === 'object') {
+    if ('richText' in v) {
+      return (v.richText as { text: string }[]).map((r) => r.text).join('').trim() || null
+    }
+    if ('formula' in v && 'result' in v) {
+      // Formula cell (e.g. an array formula pulling from another sheet):
+      // use the cached computed result rather than the formula definition.
+      return valueToText((v as { result: unknown }).result)
+    }
+    if ('hyperlink' in v) {
+      // Hyperlink cell: {text, hyperlink, tooltip}. Combine display text and
+      // URL when they differ so neither is lost; collapse to one when equal.
+      const hyperlink = String((v as { hyperlink: unknown }).hyperlink).trim() || null
+      const text = 'text' in v ? valueToText((v as { text: unknown }).text) : null
+      if (text && hyperlink && text !== hyperlink) return `${text} ${hyperlink}`
+      return text ?? hyperlink
+    }
+    if ('text' in v) {
+      return valueToText((v as { text: unknown }).text)
+    }
+    return null
   }
-  if (typeof v === 'object' && 'formula' in v && 'result' in v) {
-    // Formula cell (e.g. an array formula pulling from another sheet):
-    // use the cached computed result rather than stringifying the formula object.
-    const result = (v as { result: unknown }).result
-    if (result == null) return null
-    if (typeof result === 'string') return result.trim() || null
-    if (typeof result === 'number' || typeof result === 'boolean') return String(result)
-    return String(result).trim() || null
-  }
-  if (typeof v === 'object' && 'text' in v) {
-    return String((v as { text: unknown }).text).trim() || null
-  }
-  if (typeof v === 'object' && 'hyperlink' in v) {
-    return String((v as { hyperlink: unknown }).hyperlink)
-  }
-  return String(v).trim() || null
+  return null
+}
+
+function cellText(cell: ExcelJS.Cell | undefined): string | null {
+  if (!cell) return null
+  return valueToText(cell.value)
 }
 
 export async function readWorkbook(filePath: string): Promise<WorkbookData> {
@@ -110,7 +125,11 @@ export async function readWorkbook(filePath: string): Promise<WorkbookData> {
   })
 
   // ---- What I Tried ----
-  // Row 1 is the header. Row 2 is a field-description row (its Name cell is "50").
+  // Row 1 is the header. Row 2 is a field-description row whose column A
+  // (Name) is empty — it's excluded by the same non-empty-Name filter that
+  // skips the ~967 trailing blank rows, not by a sentinel value. (The shared
+  // string "50" that appears elsewhere in row 2 belongs to column D, the GTM
+  // Motion field's description, not to column A.)
   // Real data starts at row 3, and a row only counts if Name is non-empty.
   const triedSheet = wb.getWorksheet('What I Tried')
   if (!triedSheet) throw new Error('Missing worksheet: What I Tried')
