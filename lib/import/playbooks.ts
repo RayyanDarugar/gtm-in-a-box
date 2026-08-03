@@ -95,11 +95,18 @@ export function buildPlaybookRow(
  * to be imported, returns the existing hashes that no longer appear in the
  * incoming set — i.e. the rows a straight upsert would orphan because their
  * content (and therefore their hash) changed underneath them.
+ *
+ * If the incoming set is empty, returns an empty array to prevent accidental
+ * deletion of all playbooks (e.g., when pointing at the wrong file).
  */
 export function hashesToDelete(
   existingHashes: string[],
   incomingHashes: string[],
 ): string[] {
+  // Empty incoming set means empty import; never delete anything.
+  if (incomingHashes.length === 0) {
+    return []
+  }
   const incoming = new Set(incomingHashes)
   return existingHashes.filter((h) => !incoming.has(h))
 }
@@ -173,15 +180,13 @@ export async function importPlaybooks(
   const incomingHashes = prepared.map((p) => p.row.source_hash)
   const staleHashes = hashesToDelete([...existingHashes], incomingHashes)
   let deleted = 0
-  if (staleHashes.length) {
-    const deleteQuery = db.from('playbooks').delete().eq('source', 'sheet')
-    const { error: rErr } = incomingHashes.length
-      ? await deleteQuery.not(
-          'source_hash',
-          'in',
-          `(${incomingHashes.map((h) => `"${h}"`).join(',')})`,
-        )
-      : await deleteQuery
+  // Skip reconciliation delete entirely if incoming set is empty.
+  if (incomingHashes.length > 0 && staleHashes.length > 0) {
+    const { error: rErr } = await db
+      .from('playbooks')
+      .delete()
+      .eq('source', 'sheet')
+      .not('source_hash', 'in', `(${incomingHashes.map((h) => `"${h}"`).join(',')})`)
     if (rErr) throw new Error(`reconcile stale playbooks: ${rErr.message}`)
     deleted = staleHashes.length
   }

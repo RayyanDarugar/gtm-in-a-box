@@ -23,6 +23,13 @@ async function main() {
     `  ${wb.jtbd.length} categories, ${wb.companies.length} companies, ${wb.playbooks.length} playbooks`,
   )
 
+  if (wb.playbooks.length === 0) {
+    console.error(
+      'Error: The workbook contains no playbook rows. Nothing will be imported or deleted. Check that you are pointing at the correct file.',
+    )
+    process.exit(1)
+  }
+
   console.log('Seeding taxonomy')
   await seedTaxonomy(db, wb)
 

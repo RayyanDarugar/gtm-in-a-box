@@ -101,8 +101,8 @@ describe('hashesToDelete', () => {
     expect(hashesToDelete(['a', 'b'], ['a', 'c'])).toEqual(['b'])
   })
 
-  it('flags every existing hash when the incoming set is empty', () => {
-    expect(hashesToDelete(['a', 'b'], [])).toEqual(['a', 'b'])
+  it('deletes nothing when the incoming set is empty (safety guard)', () => {
+    expect(hashesToDelete(['a', 'b'], [])).toEqual([])
   })
 
   it('flags nothing when there was nothing existing', () => {
