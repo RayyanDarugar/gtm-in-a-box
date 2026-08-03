@@ -2455,7 +2455,7 @@ The prompt block ordering asserted here is a correctness requirement from the sp
 - Produces:
   - `BRIEF_SYSTEM: string`
   - `serializeCorpus(jtbd: Jtbd, playbooks: PlaybookWithRelations[]): string`
-  - `corpusHash(playbooks: PlaybookWithRelations[]): string`
+  - `corpusHash(jtbd: Jtbd, playbooks: PlaybookWithRelations[]): string` — takes `jtbd` because `serializeCorpus` embeds `title`, `so_that`, and `guide_md` in the corpus; without it, a guide landing after a brief was generated would leave that brief stale but marked fresh. Hashes published playbooks only, matching what `serializeCorpus` emits.
   - `buildBriefRequest(args): { system; messages }` — Anthropic message params
 
 - [ ] **Step 1: Write the failing test**
@@ -3646,7 +3646,7 @@ export async function POST(
   if (!org || !jtbd) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const playbooks = await getPlaybooksForJtbd(supabase, jtbdId)
-  const hash = corpusHash(playbooks)
+  const hash = corpusHash(jtbd, playbooks)
 
   if (!force) {
     const { data: cached } = await supabase
