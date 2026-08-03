@@ -1,0 +1,213 @@
+-- ---------- enums ----------
+create type stage_enum as enum (
+  'pre_idea_concept', 'early_build_prelaunch', 'launched_early_traction', 'scaling'
+);
+create type company_type_enum as enum (
+  'b2b_saas', 'consumer', 'dev_tool_infra', 'other'
+);
+create type confidence_enum as enum (
+  'unproven', 'directional', 'validated_once', 'repeated_successfully'
+);
+
+-- ---------- knowledge base ----------
+create table jtbd (
+  id          uuid primary key default gen_random_uuid(),
+  slug        text unique not null,
+  title       text not null,
+  so_that     text not null,
+  stage_group text not null,
+  sort_order  int not null,
+  guide_md    text
+);
+
+create table motions (
+  slug  text primary key,
+  label text not null
+);
+
+create table companies (
+  slug             text primary key,
+  name             text not null,
+  stage            stage_enum,
+  company_type     company_type_enum,
+  one_line_summary text,
+  primary_motions  text[] default '{}',
+  notes            text
+);
+
+create table contributors (
+  id              uuid primary key default gen_random_uuid(),
+  name            text not null,
+  normalized_name text unique not null,
+  email           text,
+  bio             text
+);
+
+create table playbooks (
+  id                uuid primary key default gen_random_uuid(),
+  source            text not null check (source in ('sheet', 'in_app')),
+  source_hash       text unique,
+  status            text not null default 'published'
+                      check (status in ('published', 'needs_review')),
+  visibility        text not null default 'public',
+  contributor_id    uuid references contributors(id),
+  company_slug      text references companies(slug),
+  jtbd_id           uuid not null references jtbd(id),
+  motion_raw        text,
+  one_sentence      text not null,
+  what_we_tried     text,
+  use_when          text,
+  do_not_use_when   text,
+  desired_outcome   text,
+  progress_signals  text,
+  inputs_required   text,
+  outputs_produced  text,
+  what_worked       text,
+  what_did_not_work text,
+  evidence          text,
+  confidence        confidence_enum,
+  customization     text,
+  owner_reviewed    text,
+  open_questions    text,
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now()
+);
+create index playbooks_jtbd_idx on playbooks (jtbd_id);
+create index playbooks_status_idx on playbooks (status);
+
+create table playbook_motions (
+  playbook_id uuid references playbooks(id) on delete cascade,
+  motion_slug text references motions(slug),
+  primary key (playbook_id, motion_slug)
+);
+
+create table assets (
+  id          uuid primary key default gen_random_uuid(),
+  playbook_id uuid not null references playbooks(id) on delete cascade,
+  url         text,
+  label       text,
+  kind        text not null default 'doc'
+                check (kind in ('tool', 'repo', 'template', 'doc', 'site'))
+);
+create index assets_playbook_idx on assets (playbook_id);
+
+-- ---------- tenants ----------
+create table orgs (
+  id             uuid primary key default gen_random_uuid(),
+  name           text not null,
+  slug           text unique not null,
+  description    text,
+  problem_solved text,
+  icp            text,
+  stage          stage_enum,
+  company_type   company_type_enum,
+  target_motions text[] default '{}',
+  invite_code    text unique not null,
+  created_at     timestamptz not null default now()
+);
+
+create table profiles (
+  id         uuid primary key references auth.users(id) on delete cascade,
+  org_id     uuid not null references orgs(id) on delete cascade,
+  full_name  text,
+  email      text not null,
+  created_at timestamptz not null default now()
+);
+create index profiles_org_idx on profiles (org_id);
+
+create table org_context_docs (
+  id             uuid primary key default gen_random_uuid(),
+  org_id         uuid not null references orgs(id) on delete cascade,
+  kind           text not null check (kind in ('upload', 'url')),
+  label          text,
+  source_url     text,
+  storage_path   text,
+  extracted_text text not null,
+  created_at     timestamptz not null default now()
+);
+
+-- ---------- generated ----------
+create table briefs (
+  id          uuid primary key default gen_random_uuid(),
+  org_id      uuid not null references orgs(id) on delete cascade,
+  jtbd_id     uuid not null references jtbd(id),
+  content     jsonb not null,
+  corpus_hash text not null,
+  model       text not null,
+  created_at  timestamptz not null default now(),
+  unique (org_id, jtbd_id)
+);
+
+create table suggestions (
+  id           uuid primary key default gen_random_uuid(),
+  org_id       uuid unique not null references orgs(id) on delete cascade,
+  content      jsonb not null,
+  profile_hash text not null,
+  created_at   timestamptz not null default now()
+);
+
+create table chats (
+  id         uuid primary key default gen_random_uuid(),
+  org_id     uuid not null references orgs(id) on delete cascade,
+  title      text,
+  created_at timestamptz not null default now()
+);
+
+create table messages (
+  id         uuid primary key default gen_random_uuid(),
+  chat_id    uuid not null references chats(id) on delete cascade,
+  role       text not null check (role in ('user', 'assistant')),
+  content    text not null,
+  citations  jsonb,
+  created_at timestamptz not null default now()
+);
+
+-- ---------- row level security ----------
+alter table jtbd             enable row level security;
+alter table motions          enable row level security;
+alter table companies        enable row level security;
+alter table contributors     enable row level security;
+alter table playbooks        enable row level security;
+alter table playbook_motions enable row level security;
+alter table assets           enable row level security;
+
+create policy kb_read on jtbd             for select to authenticated using (true);
+create policy kb_read on motions          for select to authenticated using (true);
+create policy kb_read on companies        for select to authenticated using (true);
+create policy kb_read on contributors     for select to authenticated using (true);
+create policy kb_read on playbooks        for select to authenticated using (true);
+create policy kb_read on playbook_motions for select to authenticated using (true);
+create policy kb_read on assets           for select to authenticated using (true);
+
+alter table orgs             enable row level security;
+alter table profiles         enable row level security;
+alter table org_context_docs enable row level security;
+alter table briefs           enable row level security;
+alter table suggestions      enable row level security;
+alter table chats            enable row level security;
+alter table messages         enable row level security;
+
+create function current_org_id() returns uuid
+  language sql stable security definer set search_path = public as $$
+  select org_id from profiles where id = auth.uid()
+$$;
+
+create policy own_org on orgs for select to authenticated
+  using (id = current_org_id());
+create policy own_org_update on orgs for update to authenticated
+  using (id = current_org_id());
+
+create policy own_profile on profiles for select to authenticated
+  using (org_id = current_org_id());
+
+create policy own_docs on org_context_docs for all to authenticated
+  using (org_id = current_org_id()) with check (org_id = current_org_id());
+create policy own_briefs on briefs for all to authenticated
+  using (org_id = current_org_id()) with check (org_id = current_org_id());
+create policy own_suggestions on suggestions for all to authenticated
+  using (org_id = current_org_id()) with check (org_id = current_org_id());
+create policy own_chats on chats for all to authenticated
+  using (org_id = current_org_id()) with check (org_id = current_org_id());
+create policy own_messages on messages for all to authenticated
+  using (chat_id in (select id from chats where org_id = current_org_id()))
+  with check (chat_id in (select id from chats where org_id = current_org_id()));
