@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest'
+import { buildBriefRequest, corpusHash, serializeCorpus } from '@/lib/prompts/brief'
+import type { Jtbd, Org, PlaybookWithRelations } from '@/lib/types'
+
+const jtbd: Jtbd = {
+  id: 'j1',
+  slug: 'outbound-list-building',
+  title: 'Outbound: list building and account research',
+  so_that: 'Build a target list worth sending to',
+  stage_group: 'Pipeline',
+  sort_order: 11,
+  guide_md: null,
+}
+
+function pb(over: Partial<PlaybookWithRelations> = {}): PlaybookWithRelations {
+  return {
+    id: 'pb-1',
+    source: 'sheet',
+    source_hash: 'h1',
+    status: 'published',
+    visibility: 'public',
+    contributor_id: 'c1',
+    company_slug: 'checksum',
+    jtbd_id: 'j1',
+    motion_raw: 'Outbound-Sales-led',
+    one_sentence: 'Find companies by tech stack.',
+    what_we_tried: 'TheirStack search then Apollo qualification.',
+    use_when: 'You sell into a stack-defined segment.',
+    do_not_use_when: 'When volume is high — build agentic infra instead.',
+    desired_outcome: 'Warm leads.',
+    progress_signals: 'Qualified count.',
+    inputs_required: 'TheirStack access.',
+    outputs_produced: 'Qualified list.',
+    what_worked: 'Stack-first search.',
+    what_did_not_work: 'Pure keyword search.',
+    evidence: '248 rejections analyzed.',
+    confidence: 'directional',
+    customization: 'Swap the stack.',
+    owner_reviewed: 'Thomas, July 28',
+    open_questions: null,
+    contributor: {
+      id: 'c1',
+      name: 'Thomas Zang',
+      normalized_name: 'thomas zang',
+      email: null,
+      bio: null,
+    },
+    assets: [],
+    motions: ['outbound-sales-led'],
+    ...over,
+  }
+}
+
+const org: Org = {
+  id: 'o1',
+  name: 'Majordomo',
+  slug: 'majordomo',
+  description: 'LLM observability and spend control.',
+  problem_solved: 'Teams cannot see token spend.',
+  icp: 'Platform engineers.',
+  stage: 'pre_idea_concept',
+  company_type: 'dev_tool_infra',
+  target_motions: ['plg-self-serve'],
+  invite_code: 'ABC123',
+}
+
+describe('serializeCorpus', () => {
+  it('orders playbooks by confidence, strongest first', () => {
+    const text = serializeCorpus(jtbd, [
+      pb({ id: 'weak', confidence: 'unproven' }),
+      pb({ id: 'strong', confidence: 'repeated_successfully' }),
+    ])
+    expect(text.indexOf('strong')).toBeLessThan(text.indexOf('weak'))
+  })
+
+  it('breaks confidence ties by id so serialization is deterministic', () => {
+    const a = serializeCorpus(jtbd, [pb({ id: 'b' }), pb({ id: 'a' })])
+    const b = serializeCorpus(jtbd, [pb({ id: 'a' }), pb({ id: 'b' })])
+    expect(a).toBe(b)
+  })
+
+  it('includes the playbook id so the model can cite it', () => {
+    expect(serializeCorpus(jtbd, [pb()])).toContain('pb-1')
+  })
+
+  it('includes the do-not-use guidance', () => {
+    expect(serializeCorpus(jtbd, [pb()])).toContain('build agentic infra instead')
+  })
+
+  it('includes the human guide when one exists', () => {
+    const withGuide = { ...jtbd, guide_md: '# How to build a list' }
+    expect(serializeCorpus(withGuide, [pb()])).toContain('# How to build a list')
+  })
+
+  it('states the gap explicitly when there are no playbooks', () => {
+    expect(serializeCorpus(jtbd, [])).toMatch(/no playbooks/i)
+  })
+})
+
+describe('corpusHash', () => {
+  it('is stable regardless of input ordering', () => {
+    expect(corpusHash([pb({ id: 'a' }), pb({ id: 'b' })])).toBe(
+      corpusHash([pb({ id: 'b' }), pb({ id: 'a' })]),
+    )
+  })
+
+  it('changes when a playbook changes', () => {
+    expect(corpusHash([pb()])).not.toBe(corpusHash([pb({ evidence: 'new' })]))
+  })
+})
+
+describe('buildBriefRequest', () => {
+  const req = buildBriefRequest({ jtbd, playbooks: [pb()], org, contextDocs: [] })
+  const blocks = req.messages[0].content as { type: string; text: string; cache_control?: unknown }[]
+
+  it('puts the corpus in the first content block', () => {
+    expect(blocks[0].text).toContain('pb-1')
+  })
+
+  it('puts the cache breakpoint on the corpus block and nowhere else', () => {
+    expect(blocks[0].cache_control).toEqual({ type: 'ephemeral' })
+    for (const block of blocks.slice(1)) {
+      expect(block.cache_control).toBeUndefined()
+    }
+  })
+
+  it('puts org context strictly after the breakpoint', () => {
+    const orgBlockIndex = blocks.findIndex((b) => b.text.includes('Majordomo'))
+    expect(orgBlockIndex).toBeGreaterThan(0)
+  })
+
+  it('keeps the org name out of the cached prefix', () => {
+    expect(blocks[0].text).not.toContain('Majordomo')
+  })
+
+  it('excludes needs_review playbooks from the corpus', () => {
+    const withQuarantined = buildBriefRequest({
+      jtbd,
+      playbooks: [pb(), pb({ id: 'pb-bad', status: 'needs_review' })],
+      org,
+      contextDocs: [],
+    })
+    const corpus = (withQuarantined.messages[0].content as { text: string }[])[0].text
+    expect(corpus).not.toContain('pb-bad')
+  })
+
+  it('sends the system prompt as a frozen string', () => {
+    expect(typeof req.system).toBe('string')
+    expect(req.system).toContain('cite')
+  })
+})
