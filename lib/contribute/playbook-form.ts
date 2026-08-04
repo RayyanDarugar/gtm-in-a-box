@@ -85,6 +85,7 @@ export interface PreparedContribution {
     contributor_id: string | null
     company_slug: string | null
     jtbd_id: string
+    created_by: string
     motion_raw: string | null
     one_sentence: string
     what_we_tried: string | null
@@ -111,6 +112,7 @@ export function preparePlaybook(
   jtbdId: string,
   contributorId: string | null,
   companySlug: string | null,
+  createdBy: string,
 ): PreparedContribution {
   return {
     row: {
@@ -121,6 +123,7 @@ export function preparePlaybook(
       contributor_id: contributorId,
       company_slug: companySlug,
       jtbd_id: jtbdId,
+      created_by: createdBy,
       motion_raw: input.motions.length ? input.motions.join(', ') : null,
       one_sentence: input.one_sentence,
       what_we_tried: input.what_we_tried,

@@ -84,37 +84,43 @@ describe('preparePlaybook', () => {
 
   it('marks the row as an in-app contribution, never a sheet row', () => {
     if (!input.ok) throw new Error('fixture failed to parse')
-    const p = preparePlaybook(input.value, 'j1', 'c1', 'kana')
+    const p = preparePlaybook(input.value, 'j1', 'c1', 'kana', 'user-123')
     expect(p.row.source).toBe('in_app')
     expect(p.row.source_hash).toBeNull()
   })
 
   it('publishes immediately — contributions are not quarantined', () => {
     if (!input.ok) throw new Error('fixture failed to parse')
-    expect(preparePlaybook(input.value, 'j1', 'c1', 'kana').row.status).toBe('published')
+    expect(preparePlaybook(input.value, 'j1', 'c1', 'kana', 'user-123').row.status).toBe('published')
   })
 
   it('extracts asset urls using the importer normalizer', () => {
     if (!input.ok) throw new Error('fixture failed to parse')
-    const p = preparePlaybook(input.value, 'j1', 'c1', 'kana')
+    const p = preparePlaybook(input.value, 'j1', 'c1', 'kana', 'user-123')
     expect(p.assets.some((a) => a.url === 'https://app.gohawser.ai/signin')).toBe(true)
   })
 
   it('carries the motions through', () => {
     if (!input.ok) throw new Error('fixture failed to parse')
-    expect(preparePlaybook(input.value, 'j1', 'c1', 'kana').motions).toEqual([
+    expect(preparePlaybook(input.value, 'j1', 'c1', 'kana', 'user-123').motions).toEqual([
       'outbound-sales-led',
     ])
   })
 
   it('preserves do_not_use_when — it is the field that stops bad recommendations', () => {
     if (!input.ok) throw new Error('fixture failed to parse')
-    const p = preparePlaybook(input.value, 'j1', 'c1', 'kana')
+    const p = preparePlaybook(input.value, 'j1', 'c1', 'kana', 'user-123')
     expect(p.row.do_not_use_when).toContain('agentic infra')
   })
 
   it('tolerates a null company slug', () => {
     if (!input.ok) throw new Error('fixture failed to parse')
-    expect(preparePlaybook(input.value, 'j1', 'c1', null).row.company_slug).toBeNull()
+    expect(preparePlaybook(input.value, 'j1', 'c1', null, 'user-123').row.company_slug).toBeNull()
+  })
+
+  it('sets created_by to the authenticated user', () => {
+    if (!input.ok) throw new Error('fixture failed to parse')
+    const p = preparePlaybook(input.value, 'j1', 'c1', 'kana', 'user-123')
+    expect(p.row.created_by).toBe('user-123')
   })
 })
