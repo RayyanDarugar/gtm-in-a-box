@@ -56,6 +56,15 @@ export function ChatPane() {
           return next
         })
       }
+      const tail = decoder.decode()
+      if (tail) {
+        acc += tail
+        setTurns((t) => {
+          const next = [...t]
+          next[next.length - 1] = { role: 'assistant', content: acc, validIds }
+          return next
+        })
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.')
       setTurns((t) => t.slice(0, -1))
