@@ -52,7 +52,7 @@ export function buildHiveEntries(rows: HiveRow[]): HiveEntry[] {
 export async function getHiveDirectory(db: SupabaseClient): Promise<HiveEntry[]> {
   const { data, error } = await db
     .from('playbooks')
-    .select('confidence, contributors ( id, name, normalized_name, email, bio ), jtbd ( title, slug )')
+    .select('confidence, contributors ( id, name, email, bio ), jtbd ( title, slug )')
     .eq('status', 'published')
   if (error) throw new Error(`getHiveDirectory: ${error.message}`)
 

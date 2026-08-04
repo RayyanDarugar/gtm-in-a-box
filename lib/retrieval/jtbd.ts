@@ -16,7 +16,7 @@ export const PUBLISHED_JTBD_FILTER = 'published'
 
 export const PLAYBOOK_SELECT = `
   *,
-  contributors ( id, name, normalized_name, email, bio ),
+  contributors ( id, name, email, bio ),
   assets ( id, playbook_id, url, label, kind ),
   playbook_motions ( motion_slug )
 `
