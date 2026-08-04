@@ -3,7 +3,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { getAnthropicClient, chatRequestParams, classifyRequestParams } from '@/lib/anthropic'
 import { buildClassifyRequest, classifySchema, resolveClassification } from '@/lib/prompts/classify'
 import { buildChatRequest, type ChatTurn } from '@/lib/prompts/chat'
-import { getPlaybooksForJtbd } from '@/lib/retrieval/jtbd'
+import { getPlaybooksForJtbd, PUBLISHED_JTBD_FILTER } from '@/lib/retrieval/jtbd'
 import { UNCATEGORIZED_SLUG } from '@/lib/import/seed'
 import type { Jtbd, Org, PlaybookWithRelations } from '@/lib/types'
 
@@ -89,7 +89,11 @@ export async function POST(request: Request) {
   let anthropic: ReturnType<typeof getAnthropicClient>
   let chatReq: ReturnType<typeof buildChatRequest>
   try {
-    const { data: jtbdRows } = await supabase.from('jtbd').select('*').order('sort_order')
+    const { data: jtbdRows } = await supabase
+      .from('jtbd')
+      .select('*')
+      .eq('status', PUBLISHED_JTBD_FILTER)
+      .order('sort_order')
     const jtbds = ((jtbdRows ?? []) as Jtbd[]).filter((j) => j.slug !== UNCATEGORIZED_SLUG)
 
     anthropic = getAnthropicClient()
