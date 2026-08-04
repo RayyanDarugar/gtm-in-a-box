@@ -9,27 +9,34 @@ import { parseCategoryForm, prepareProposal } from '@/lib/contribute/category-fo
 export type ActionState = { error?: string; fieldErrors?: Record<string, string>; ok?: string }
 
 /**
- * Resolve — or create — the contributors row for the signed-in user, so an
- * in-app contribution shows a real name in the library and the hive directory
- * exactly like an imported one.
+ * Resolve — or create — the contributors row bound to the signed-in user's
+ * own account, so an in-app contribution shows a real name in the library
+ * and the hive directory exactly like an imported one.
+ *
+ * Matched strictly by `profile_id = user.id` — never by name. Two different
+ * accounts sharing a display name (e.g. one signs up as "Thomas Zang", and a
+ * sheet-imported contributor is already named "Thomas Zang") get two
+ * distinct contributors rows. Silently merging them would publish a
+ * stranger's contribution under a real person's name, email, and bio.
  */
 async function resolveContributorId(
   supabase: Awaited<ReturnType<typeof createServerClient>>,
+  userId: string,
   displayName: string,
 ): Promise<string | null> {
-  const normalized = normalizeName(displayName)
-  if (!normalized) return null
-
   const { data: existing } = await supabase
     .from('contributors')
     .select('id')
-    .eq('normalized_name', normalized)
+    .eq('profile_id', userId)
     .maybeSingle()
   if (existing) return existing.id as string
 
+  const normalized = normalizeName(displayName)
+  if (!normalized) return null
+
   const { data: created, error } = await supabase
     .from('contributors')
-    .insert({ name: displayName.trim(), normalized_name: normalized })
+    .insert({ name: displayName.trim(), normalized_name: normalized, profile_id: userId })
     .select('id')
     .single()
   if (error || !created) return null
@@ -45,6 +52,7 @@ export async function submitPlaybook(
     return { error: 'Some fields need attention.', fieldErrors: parsed.errors }
   }
 
+  let result: ActionState
   try {
     const supabase = await createServerClient()
     const { data: { user } } = await supabase.auth.getUser()
@@ -75,8 +83,12 @@ export async function submitPlaybook(
       companySlug = (company?.slug as string | undefined) ?? null
     }
 
-    const displayName = (profile.full_name as string | null) ?? (profile.email as string)
-    const contributorId = await resolveContributorId(supabase, displayName)
+    // Sign-up stores '' rather than null when the optional name field is
+    // skipped, so fall back to email whenever the trimmed name is empty —
+    // not merely when it is null — or the contribution renders as "Unknown".
+    const trimmedName = (profile.full_name as string | null)?.trim()
+    const displayName = trimmedName && trimmedName.length > 0 ? trimmedName : (profile.email as string)
+    const contributorId = await resolveContributorId(supabase, user.id, displayName)
 
     // The category must exist AND be published — a proposal is not a valid home.
     const { data: jtbd } = await supabase
@@ -101,30 +113,46 @@ export async function submitPlaybook(
       .select('id')
       .single()
     if (insertErr || !inserted) {
-      return { error: insertErr?.message ?? 'Could not save your playbook.' }
+      return { error: 'Could not save your playbook. Try again.' }
     }
     const playbookId = inserted.id as string
 
+    // The playbook, its motions, and its assets are three separate inserts.
+    // The playbook is published and visible the moment it lands, and there
+    // is no UPDATE/DELETE-by-owner UI path to repair it — so if either child
+    // insert fails, delete the parent (children cascade) rather than leave a
+    // half-written row a user could only duplicate by retrying.
     if (prepared.motions.length) {
       const { error } = await supabase
         .from('playbook_motions')
         .insert(prepared.motions.map((m) => ({ playbook_id: playbookId, motion_slug: m })))
-      if (error) return { error: `Playbook saved, but motions failed: ${error.message}` }
+      if (error) {
+        await supabase.from('playbooks').delete().eq('id', playbookId)
+        return { error: 'Something went wrong saving your playbook. Nothing was saved — try again.' }
+      }
     }
 
     if (prepared.assets.length) {
       const { error } = await supabase
         .from('assets')
         .insert(prepared.assets.map((a) => ({ playbook_id: playbookId, ...a })))
-      if (error) return { error: `Playbook saved, but assets failed: ${error.message}` }
+      if (error) {
+        await supabase.from('playbooks').delete().eq('id', playbookId)
+        return { error: 'Something went wrong saving your playbook. Nothing was saved — try again.' }
+      }
     }
 
-    revalidatePath('/dashboard')
-    revalidatePath('/hive')
-    return { ok: 'Thanks — your playbook is live in the library.' }
+    result = { ok: 'Thanks — your playbook is live in the library.' }
   } catch {
     return { error: 'Something went wrong saving your playbook. Try again.' }
   }
+
+  // Outside the try/catch on purpose: if revalidatePath throws, the save
+  // already succeeded — reporting it as a failure here would send the user
+  // to resubmit and create a duplicate.
+  revalidatePath('/dashboard')
+  revalidatePath('/hive')
+  return result
 }
 
 export async function proposeCategory(
@@ -152,7 +180,7 @@ export async function proposeCategory(
     }
 
     const { error } = await supabase.from('jtbd').insert(proposal)
-    if (error) return { error: error.message }
+    if (error) return { error: 'Something went wrong sending your proposal. Try again.' }
 
     return { ok: 'Proposed. It will appear in the library once it is approved.' }
   } catch {

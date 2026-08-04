@@ -122,6 +122,10 @@ create index jtbd_status_idx on jtbd (status);
 alter table playbooks add column created_by uuid references profiles(id) on delete set null;
 create index playbooks_created_by_idx on playbooks (created_by);
 
+-- Bind an app contributor to the account that created it. Sheet-imported
+-- contributors keep a null profile_id and are never auto-matched by name.
+alter table contributors add column profile_id uuid unique references profiles(id) on delete set null;
+
 create table org_context_docs (
   id             uuid primary key default gen_random_uuid(),
   org_id         uuid not null references orgs(id) on delete cascade,
@@ -231,6 +235,11 @@ create policy contribute_playbook on playbooks for insert to authenticated
     and created_by = auth.uid()
   );
 
+-- Let a contributor remove their own in-app playbook, so a failed multi-step
+-- insert can be rolled back instead of orphaning a half-written row.
+create policy contribute_playbook_delete on playbooks for delete to authenticated
+  using (source = 'in_app' and created_by = auth.uid());
+
 create policy contribute_playbook_motions on playbook_motions for insert to authenticated
   with check (
     playbook_id in (
@@ -246,4 +255,4 @@ create policy contribute_assets on assets for insert to authenticated
   );
 
 create policy contribute_contributor on contributors for insert to authenticated
-  with check (true);
+  with check (profile_id = auth.uid());
