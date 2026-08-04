@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { EFFORT, MAX_TOKENS, MODEL } from './prompts/model'
 import { briefJsonSchema } from './prompts/schemas'
+import { classifyJsonSchema } from './prompts/classify'
 
 let client: Anthropic | null = null
 
@@ -26,6 +27,39 @@ export function briefRequestParams(args: {
     output_config: {
       effort: EFFORT.brief,
       format: { type: 'json_schema' as const, schema: briefJsonSchema },
+    },
+  }
+}
+
+/**
+ * Chat is prose, not structured output — no `format`. Citations come back as
+ * inline [[pb:<uuid>]] markers which lib/citations.ts parses and validates.
+ */
+export function chatRequestParams(args: {
+  system: string
+  messages: Anthropic.MessageParam[]
+}) {
+  return {
+    model: MODEL,
+    max_tokens: MAX_TOKENS.chat,
+    system: args.system,
+    messages: args.messages,
+    output_config: { effort: EFFORT.chat },
+  }
+}
+
+export function classifyRequestParams(args: {
+  system: string
+  messages: Anthropic.MessageParam[]
+}) {
+  return {
+    model: MODEL,
+    max_tokens: MAX_TOKENS.classify,
+    system: args.system,
+    messages: args.messages,
+    output_config: {
+      effort: EFFORT.classify,
+      format: { type: 'json_schema' as const, schema: classifyJsonSchema },
     },
   }
 }
