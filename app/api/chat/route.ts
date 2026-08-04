@@ -4,6 +4,7 @@ import { getAnthropicClient, chatRequestParams, classifyRequestParams } from '@/
 import { buildClassifyRequest, classifySchema, resolveClassification } from '@/lib/prompts/classify'
 import { buildChatRequest, type ChatTurn } from '@/lib/prompts/chat'
 import { getPlaybooksForJtbd } from '@/lib/retrieval/jtbd'
+import { UNCATEGORIZED_SLUG } from '@/lib/import/seed'
 import type { Jtbd, Org, PlaybookWithRelations } from '@/lib/types'
 
 export const maxDuration = 300
@@ -84,11 +85,12 @@ export async function POST(request: Request) {
   // JSON instead of Next's non-JSON 500.
   let matched: Jtbd[] = []
   let injectedIds: string[] = []
+  let slugByPlaybookId: Record<string, string> = {}
   let anthropic: ReturnType<typeof getAnthropicClient>
   let chatReq: ReturnType<typeof buildChatRequest>
   try {
     const { data: jtbdRows } = await supabase.from('jtbd').select('*').order('sort_order')
-    const jtbds = ((jtbdRows ?? []) as Jtbd[]).filter((j) => j.slug !== 'uncategorized')
+    const jtbds = ((jtbdRows ?? []) as Jtbd[]).filter((j) => j.slug !== UNCATEGORIZED_SLUG)
 
     anthropic = getAnthropicClient()
     try {
@@ -110,6 +112,11 @@ export async function POST(request: Request) {
       sections.push({ jtbd: j, playbooks: await getPlaybooksForJtbd(supabase, j.id) })
     }
     injectedIds = sections.flatMap((s) => s.playbooks.map((p) => p.id))
+    for (const s of sections) {
+      for (const p of s.playbooks) {
+        slugByPlaybookId[p.id] = s.jtbd.slug
+      }
+    }
 
     const { data: docs } = await supabase
       .from('org_context_docs').select('extracted_text').eq('org_id', org.id)
@@ -187,7 +194,9 @@ export async function POST(request: Request) {
       'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'no-store',
       'X-Chat-Id': resolvedChatId,
-      'X-Injected-Playbooks': injectedIds.join(','),
+      'X-Injected-Playbooks': injectedIds
+        .map((id) => `${id}:${slugByPlaybookId[id] ?? ''}`)
+        .join(','),
       'X-Matched-Jtbd': matched.map((j) => j.slug).join(','),
     },
   })

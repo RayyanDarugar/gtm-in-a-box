@@ -88,6 +88,13 @@ export async function GET(request: Request) {
     suggestions: parsed.data.suggestions.filter((s) => allowed.has(s.jtbd_slug)),
   }
 
+  // An empty result is likely the model inventing slugs the post-filter then
+  // dropped — a transient miss, not a durable fact about this org. Caching it
+  // would hide the "Start here" section until the org profile next changes.
+  if (clean.suggestions.length === 0) {
+    return NextResponse.json({ suggestions: clean, cached: false })
+  }
+
   await supabase.from('suggestions').upsert(
     { org_id: org.id, content: clean, profile_hash: pHash, created_at: new Date().toISOString() },
     { onConflict: 'org_id' },

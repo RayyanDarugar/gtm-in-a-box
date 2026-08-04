@@ -3,7 +3,12 @@
 import { useRef, useState } from 'react'
 import { CitedText } from './CitedText'
 
-type Turn = { role: 'user' | 'assistant'; content: string; validIds: string[] }
+type Turn = {
+  role: 'user' | 'assistant'
+  content: string
+  validIds: string[]
+  slugById: Record<string, string>
+}
 
 export function ChatPane() {
   const [turns, setTurns] = useState<Turn[]>([])
@@ -22,8 +27,8 @@ export function ChatPane() {
     setBusy(true)
     setTurns((t) => [
       ...t,
-      { role: 'user', content: question, validIds: [] },
-      { role: 'assistant', content: '', validIds: [] },
+      { role: 'user', content: question, validIds: [], slugById: {} },
+      { role: 'assistant', content: '', validIds: [], slugById: {} },
     ])
 
     try {
@@ -39,9 +44,18 @@ export function ChatPane() {
       }
 
       chatId.current = res.headers.get('X-Chat-Id') ?? chatId.current
-      const validIds = (res.headers.get('X-Injected-Playbooks') ?? '')
+      const pairs = (res.headers.get('X-Injected-Playbooks') ?? '')
         .split(',')
         .filter(Boolean)
+        .map((pair) => {
+          const [id, slug] = pair.split(':')
+          return { id, slug }
+        })
+      const validIds = pairs.map(({ id }) => id)
+      const slugById: Record<string, string> = {}
+      for (const { id, slug } of pairs) {
+        if (slug) slugById[id] = slug
+      }
 
       const reader = res.body.getReader()
       const decoder = new TextDecoder()
@@ -52,7 +66,7 @@ export function ChatPane() {
         acc += decoder.decode(value, { stream: true })
         setTurns((t) => {
           const next = [...t]
-          next[next.length - 1] = { role: 'assistant', content: acc, validIds }
+          next[next.length - 1] = { role: 'assistant', content: acc, validIds, slugById }
           return next
         })
       }
@@ -61,7 +75,7 @@ export function ChatPane() {
         acc += tail
         setTurns((t) => {
           const next = [...t]
-          next[next.length - 1] = { role: 'assistant', content: acc, validIds }
+          next[next.length - 1] = { role: 'assistant', content: acc, validIds, slugById }
           return next
         })
       }
@@ -101,7 +115,7 @@ export function ChatPane() {
             </div>
             {t.role === 'assistant' ? (
               t.content ? (
-                <CitedText text={t.content} validIds={t.validIds} />
+                <CitedText text={t.content} validIds={t.validIds} slugById={t.slugById} />
               ) : (
                 <span className="text-[var(--ink-muted)]">Reading the hive…</span>
               )

@@ -14,7 +14,20 @@ export default async function LibraryDetailPage({
   const { slug } = await params
   const supabase = await createServerClient()
 
-  const jtbd = await getJtbdBySlug(supabase, slug)
+  let jtbd
+  try {
+    jtbd = await getJtbdBySlug(supabase, slug)
+  } catch {
+    return (
+      <main className="mx-auto max-w-4xl p-8">
+        <Link href="/dashboard"
+          className="font-[family-name:var(--font-space-mono)] text-xs underline">
+          ← Library
+        </Link>
+        <p className="mt-8 text-[var(--ink-muted)]">Could not load this playbook right now.</p>
+      </main>
+    )
+  }
   if (!jtbd) notFound()
 
   const { data: { user } } = await supabase.auth.getUser()
@@ -27,7 +40,20 @@ export default async function LibraryDetailPage({
   const { data: org } = await supabase
     .from('orgs').select('*').eq('id', profile.org_id).single<Org>()
 
-  const playbooks = await getPlaybooksForJtbd(supabase, jtbd.id)
+  let playbooks
+  try {
+    playbooks = await getPlaybooksForJtbd(supabase, jtbd.id)
+  } catch {
+    return (
+      <main className="mx-auto max-w-4xl p-8">
+        <Link href="/dashboard"
+          className="font-[family-name:var(--font-space-mono)] text-xs underline">
+          ← Library
+        </Link>
+        <p className="mt-8 text-[var(--ink-muted)]">Could not load this playbook right now.</p>
+      </main>
+    )
+  }
 
   return (
     <main className="mx-auto max-w-4xl p-8">

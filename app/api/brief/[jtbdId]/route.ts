@@ -6,7 +6,7 @@ import { buildBriefRequest, corpusHash, profileHash } from '@/lib/prompts/brief'
 import { briefSchema } from '@/lib/prompts/schemas'
 import { MODEL } from '@/lib/prompts/model'
 import { getPlaybooksForJtbd } from '@/lib/retrieval/jtbd'
-import type { Jtbd, Org } from '@/lib/types'
+import type { Jtbd, Org, PlaybookWithRelations } from '@/lib/types'
 
 // Cold generation has measured 72s; the default serverless timeout is well
 // under that.
@@ -33,31 +33,47 @@ export async function POST(
     .from('jtbd').select('*').eq('id', jtbdId).single<Jtbd>()
   if (!org || !jtbd) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const playbooks = await getPlaybooksForJtbd(supabase, jtbdId)
-  const cHash = corpusHash(jtbd, playbooks)
+  // Everything through buildBriefRequest can throw (a transient PostgREST
+  // error, or a nullable org.target_motions dereference) — catch it all
+  // here so every failure path still returns JSON instead of Next's
+  // non-JSON 500, which BriefPanel's res.json() would then choke on.
+  let playbooks: PlaybookWithRelations[]
+  let cHash: string
+  let contextDocs: string[]
+  let pHash: string
+  let request_: ReturnType<typeof buildBriefRequest>
+  try {
+    playbooks = await getPlaybooksForJtbd(supabase, jtbdId)
+    cHash = corpusHash(jtbd, playbooks)
 
-  const { data: docs } = await supabase
-    .from('org_context_docs').select('extracted_text').eq('org_id', org.id)
-  const contextDocs = (docs ?? []).map((d) => d.extracted_text as string)
-  const pHash = profileHash(org, contextDocs)
+    const { data: docs } = await supabase
+      .from('org_context_docs').select('extracted_text').eq('org_id', org.id)
+    contextDocs = (docs ?? []).map((d) => d.extracted_text as string)
+    pHash = profileHash(org, contextDocs)
 
-  if (!force) {
-    const { data: cached } = await supabase
-      .from('briefs')
-      .select('content, corpus_hash, profile_hash')
-      .eq('org_id', org.id)
-      .eq('jtbd_id', jtbdId)
-      .maybeSingle()
-    if (cached) {
-      return NextResponse.json({
-        brief: cached.content,
-        cached: true,
-        stale: cached.corpus_hash !== cHash || cached.profile_hash !== pHash,
-      })
+    if (!force) {
+      const { data: cached } = await supabase
+        .from('briefs')
+        .select('content, corpus_hash, profile_hash')
+        .eq('org_id', org.id)
+        .eq('jtbd_id', jtbdId)
+        .maybeSingle()
+      if (cached) {
+        return NextResponse.json({
+          brief: cached.content,
+          cached: true,
+          stale: cached.corpus_hash !== cHash || cached.profile_hash !== pHash,
+        })
+      }
     }
-  }
 
-  const request_ = buildBriefRequest({ jtbd, playbooks, org, contextDocs })
+    request_ = buildBriefRequest({ jtbd, playbooks, org, contextDocs })
+  } catch {
+    return NextResponse.json(
+      { error: 'Could not prepare the brief. Please try again.' },
+      { status: 500 },
+    )
+  }
 
   let message: Anthropic.Message
   try {

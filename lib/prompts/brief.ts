@@ -149,7 +149,7 @@ export function profileHash(org: Org, contextDocs: string[]): string {
     org.icp ?? '',
     org.stage ?? '',
     org.company_type ?? '',
-    [...org.target_motions].sort().join(','),
+    [...(org.target_motions ?? [])].sort().join(','),
     [...contextDocs].sort().join('\0'),
   ].join('||')
   return createHash('sha256').update(canonical).digest('hex')
@@ -164,8 +164,8 @@ function serializeOrg(org: Org, contextDocs: string[]): string {
     fmt('ICP', org.icp),
     fmt('Stage', org.stage),
     fmt('Company type', org.company_type),
-    org.target_motions.length
-      ? `GTM motions they have in mind: ${org.target_motions.join(', ')}`
+    (org.target_motions ?? []).length
+      ? `GTM motions they have in mind: ${(org.target_motions ?? []).join(', ')}`
       : '',
   ]
   if (contextDocs.length) {

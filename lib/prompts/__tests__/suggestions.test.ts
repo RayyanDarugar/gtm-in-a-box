@@ -12,6 +12,7 @@ const CANDIDATES: JtbdSummary[] = [
     id: 'id-1', slug: 'icp-definition', title: 'ICP definition and segmentation',
     so_that: 'Decide who to go after first', stage_group: 'Foundation',
     sort_order: 2, guide_md: null, playbook_count: 2, top_confidence: 'directional',
+    motions: [],
   },
 ]
 

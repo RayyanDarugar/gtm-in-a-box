@@ -37,6 +37,8 @@ export function mapPlaybookRow(row: unknown): PlaybookWithRelations {
 export type JtbdSummary = Jtbd & {
   playbook_count: number
   top_confidence: Confidence | null
+  /** Motions pulled in from this category's published playbooks (de-duped, sorted). */
+  motions: string[]
 }
 
 /** All library-visible jobs with coverage stats. Excludes the admin bucket. */
@@ -50,7 +52,7 @@ export async function getJtbdList(db: SupabaseClient): Promise<JtbdSummary[]> {
 
   const { data: pbRows, error: pErr } = await db
     .from('playbooks')
-    .select('jtbd_id, confidence')
+    .select('jtbd_id, confidence, playbook_motions ( motion_slug )')
     .eq('status', 'published')
   if (pErr) throw new Error(`getJtbdList playbooks: ${pErr.message}`)
 
@@ -58,6 +60,7 @@ export async function getJtbdList(db: SupabaseClient): Promise<JtbdSummary[]> {
   // a playbook with no stated confidence still counts as coverage.
   const counts = new Map<string, number>()
   const confidencesByJtbd = new Map<string, Confidence[]>()
+  const motionsByJtbd = new Map<string, Set<string>>()
   for (const p of pbRows ?? []) {
     const key = p.jtbd_id as string
     counts.set(key, (counts.get(key) ?? 0) + 1)
@@ -66,6 +69,12 @@ export async function getJtbdList(db: SupabaseClient): Promise<JtbdSummary[]> {
         ...(confidencesByJtbd.get(key) ?? []),
         p.confidence as Confidence,
       ])
+    }
+    const motions = (p.playbook_motions ?? []) as { motion_slug: MotionSlug }[] | null
+    if (motions?.length) {
+      const set = motionsByJtbd.get(key) ?? new Set<string>()
+      for (const m of motions) set.add(m.motion_slug)
+      motionsByJtbd.set(key, set)
     }
   }
 
@@ -79,6 +88,7 @@ export async function getJtbdList(db: SupabaseClient): Promise<JtbdSummary[]> {
       ...(j as Jtbd),
       playbook_count: counts.get(id) ?? 0,
       top_confidence: top,
+      motions: [...(motionsByJtbd.get(id) ?? [])].sort(),
     }
   })
 }

@@ -16,7 +16,7 @@ export function SuggestionCards({ titleBySlug }: { titleBySlug: Record<string, s
     ;(async () => {
       try {
         const res = await fetch('/api/suggestions')
-        const json = await res.json()
+        const json = await res.json().catch(() => ({ error: 'Could not load suggestions.' }))
         if (!res.ok) throw new Error(json.error ?? 'Could not load suggestions.')
         setItems(json.suggestions?.suggestions ?? [])
       } catch (e) {

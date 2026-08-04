@@ -57,7 +57,9 @@ export function buildSuggestionsRequest(candidates: JtbdSummary[], org: Org) {
     org.icp ? `ICP: ${org.icp}` : '',
     org.stage ? `Stage: ${org.stage}` : '',
     org.company_type ? `Company type: ${org.company_type}` : '',
-    org.target_motions.length ? `Motions in mind: ${org.target_motions.join(', ')}` : '',
+    (org.target_motions ?? []).length
+      ? `Motions in mind: ${(org.target_motions ?? []).join(', ')}`
+      : '',
   ]
     .filter(Boolean)
     .join('\n')

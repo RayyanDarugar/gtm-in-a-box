@@ -44,7 +44,9 @@ function serializeOrgBlock(org: Org, contextDocs: string[]): string {
     org.icp ? `ICP: ${org.icp}` : '',
     org.stage ? `Stage: ${org.stage}` : '',
     org.company_type ? `Company type: ${org.company_type}` : '',
-    org.target_motions.length ? `GTM motions in mind: ${org.target_motions.join(', ')}` : '',
+    (org.target_motions ?? []).length
+      ? `GTM motions in mind: ${(org.target_motions ?? []).join(', ')}`
+      : '',
   ].filter(Boolean)
   if (contextDocs.length) {
     lines.push('', '# Additional context they supplied', ...contextDocs)

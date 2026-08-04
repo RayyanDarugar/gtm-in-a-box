@@ -23,7 +23,7 @@ export function BriefPanel({ jtbdId, orgName }: { jtbdId: string; orgName: strin
         `/api/brief/${jtbdId}${regenerate ? '?regenerate=1' : ''}`,
         { method: 'POST' },
       )
-      const json = await res.json()
+      const json = await res.json().catch(() => ({ error: 'Could not generate the brief.' }))
       if (!res.ok) throw new Error(json.error ?? 'Could not generate the brief.')
       setBrief(json.brief)
       setStale(Boolean(json.stale))

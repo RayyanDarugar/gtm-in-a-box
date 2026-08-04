@@ -119,6 +119,6 @@ export interface Org {
   icp: string | null
   stage: Stage | null
   company_type: CompanyType | null
-  target_motions: string[]
+  target_motions: string[] | null
   invite_code: string
 }
