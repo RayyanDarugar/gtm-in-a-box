@@ -53,7 +53,7 @@ export function PlaybookCard({ playbook }: { playbook: PlaybookWithRelations }) 
               <ul className="mt-1 flex flex-col gap-1 text-sm">
                 {playbook.assets.map((a) => (
                   <li key={a.id}>
-                    {a.url ? (
+                    {a.url && /^https?:\/\//.test(a.url) ? (
                       <a href={a.url} target="_blank" rel="noreferrer" className="underline">
                         {a.label || a.url}
                       </a>

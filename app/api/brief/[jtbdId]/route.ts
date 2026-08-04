@@ -1,11 +1,16 @@
 import { NextResponse } from 'next/server'
+import type Anthropic from '@anthropic-ai/sdk'
 import { createServerClient } from '@/lib/supabase/server'
 import { getAnthropicClient, briefRequestParams } from '@/lib/anthropic'
-import { buildBriefRequest, corpusHash } from '@/lib/prompts/brief'
+import { buildBriefRequest, corpusHash, profileHash } from '@/lib/prompts/brief'
 import { briefSchema } from '@/lib/prompts/schemas'
 import { MODEL } from '@/lib/prompts/model'
 import { getPlaybooksForJtbd } from '@/lib/retrieval/jtbd'
 import type { Jtbd, Org } from '@/lib/types'
+
+// Cold generation has measured 72s; the default serverless timeout is well
+// under that.
+export const maxDuration = 300
 
 export async function POST(
   request: Request,
@@ -29,12 +34,17 @@ export async function POST(
   if (!org || !jtbd) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const playbooks = await getPlaybooksForJtbd(supabase, jtbdId)
-  const hash = corpusHash(jtbd, playbooks)
+  const cHash = corpusHash(jtbd, playbooks)
+
+  const { data: docs } = await supabase
+    .from('org_context_docs').select('extracted_text').eq('org_id', org.id)
+  const contextDocs = (docs ?? []).map((d) => d.extracted_text as string)
+  const pHash = profileHash(org, contextDocs)
 
   if (!force) {
     const { data: cached } = await supabase
       .from('briefs')
-      .select('content, corpus_hash')
+      .select('content, corpus_hash, profile_hash')
       .eq('org_id', org.id)
       .eq('jtbd_id', jtbdId)
       .maybeSingle()
@@ -42,26 +52,34 @@ export async function POST(
       return NextResponse.json({
         brief: cached.content,
         cached: true,
-        stale: cached.corpus_hash !== hash,
+        stale: cached.corpus_hash !== cHash || cached.profile_hash !== pHash,
       })
     }
   }
 
-  const { data: docs } = await supabase
-    .from('org_context_docs').select('extracted_text').eq('org_id', org.id)
+  const request_ = buildBriefRequest({ jtbd, playbooks, org, contextDocs })
 
-  const request_ = buildBriefRequest({
-    jtbd,
-    playbooks,
-    org,
-    contextDocs: (docs ?? []).map((d) => d.extracted_text as string),
-  })
-
-  const stream = getAnthropicClient().messages.stream(briefRequestParams(request_))
-  const message = await stream.finalMessage()
+  let message: Anthropic.Message
+  try {
+    const stream = getAnthropicClient().messages.stream(briefRequestParams(request_))
+    message = await stream.finalMessage()
+  } catch (err) {
+    console.error('brief generation: model call failed', err)
+    return NextResponse.json(
+      { error: 'The model is unavailable right now. Try again in a moment.' },
+      { status: 502 },
+    )
+  }
 
   if (message.stop_reason === 'refusal') {
     return NextResponse.json({ error: 'The model declined this request.' }, { status: 422 })
+  }
+
+  if (message.stop_reason === 'max_tokens') {
+    return NextResponse.json(
+      { error: 'The brief was cut off before it finished. Try again.' },
+      { status: 502 },
+    )
   }
 
   const textBlock = message.content.find((b) => b.type === 'text')
@@ -69,7 +87,18 @@ export async function POST(
     return NextResponse.json({ error: 'No brief returned.' }, { status: 502 })
   }
 
-  const parsed = briefSchema.safeParse(JSON.parse(textBlock.text))
+  let parsedJson: unknown
+  try {
+    parsedJson = JSON.parse(textBlock.text)
+  } catch (err) {
+    console.error('brief generation: response was not valid JSON', err)
+    return NextResponse.json(
+      { error: 'The brief response was malformed. Try again.' },
+      { status: 502 },
+    )
+  }
+
+  const parsed = briefSchema.safeParse(parsedJson)
   if (!parsed.success) {
     return NextResponse.json(
       { error: 'Brief failed validation.', issues: parsed.error.issues },
@@ -82,7 +111,8 @@ export async function POST(
       org_id: org.id,
       jtbd_id: jtbdId,
       content: parsed.data,
-      corpus_hash: hash,
+      corpus_hash: cHash,
+      profile_hash: pHash,
       model: MODEL,
       created_at: new Date().toISOString(),
     },

@@ -1,9 +1,18 @@
+import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
 import { getJtbdList } from '@/lib/retrieval/jtbd'
 import { JtbdCard } from '@/components/JtbdCard'
 
 export default async function DashboardPage() {
   const supabase = await createServerClient()
+
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/sign-in')
+
+  const { data: profile } = await supabase
+    .from('profiles').select('org_id').eq('id', user.id).single()
+  if (!profile) redirect('/sign-in')
+
   const jtbds = await getJtbdList(supabase)
 
   const groups = new Map<string, typeof jtbds>()

@@ -1,15 +1,15 @@
+'use client'
+
+import { useActionState } from 'react'
 import { signUp } from '../actions'
 
 export default function SignUpPage() {
-  async function handleSignUp(formData: FormData) {
-    'use server'
-    await signUp(formData)
-  }
+  const [state, formAction, pending] = useActionState(signUp, null)
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-6">
       <h1 className="text-4xl font-semibold">Create your workspace</h1>
-      <form action={handleSignUp} className="flex flex-col gap-3">
+      <form action={formAction} className="flex flex-col gap-3">
         <input name="full_name" placeholder="Your name"
           className="rounded border border-[var(--border)] p-3" />
         <input name="email" type="email" required placeholder="Email"
@@ -21,9 +21,12 @@ export default function SignUpPage() {
         <p className="text-center text-sm text-[var(--ink-muted)]">or</p>
         <input name="invite_code" placeholder="Invite code (to join your co-founder)"
           className="rounded border border-[var(--border)] p-3 uppercase" />
-        <button type="submit"
-          className="rounded bg-[var(--navy)] p-3 font-medium text-white">
-          Continue
+        {state?.error && (
+          <p role="alert" className="text-sm text-red-600">{state.error}</p>
+        )}
+        <button type="submit" disabled={pending}
+          className="rounded bg-[var(--navy)] p-3 font-medium text-white disabled:opacity-50">
+          {pending ? 'Working…' : 'Continue'}
         </button>
       </form>
       <a href="/sign-in" className="text-sm underline">I already have an account</a>

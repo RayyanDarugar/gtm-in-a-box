@@ -1,11 +1,11 @@
+'use client'
+
+import { useActionState } from 'react'
 import { COMPANY_TYPES, MOTIONS, STAGES } from '@/lib/types'
 import { saveOnboarding } from './actions'
 
 export default function OnboardingPage() {
-  async function handleSaveOnboarding(formData: FormData) {
-    'use server'
-    await saveOnboarding(formData)
-  }
+  const [state, formAction, pending] = useActionState(saveOnboarding, null)
 
   return (
     <main className="mx-auto max-w-2xl p-8">
@@ -15,7 +15,7 @@ export default function OnboardingPage() {
         but you can start with nothing and fill it in later.
       </p>
 
-      <form action={handleSaveOnboarding} className="mt-8 flex flex-col gap-5">
+      <form action={formAction} className="mt-8 flex flex-col gap-5">
         <label className="flex flex-col gap-2">
           <span className="font-semibold">What does your product do?</span>
           <textarea name="description" rows={3}
@@ -68,9 +68,13 @@ export default function OnboardingPage() {
           </div>
         </fieldset>
 
-        <button type="submit"
-          className="rounded bg-[var(--navy)] p-3 font-medium text-white">
-          Go to my library
+        {state?.error && (
+          <p role="alert" className="text-sm text-red-600">{state.error}</p>
+        )}
+
+        <button type="submit" disabled={pending}
+          className="rounded bg-[var(--navy)] p-3 font-medium text-white disabled:opacity-50">
+          {pending ? 'Saving…' : 'Go to my library'}
         </button>
       </form>
     </main>

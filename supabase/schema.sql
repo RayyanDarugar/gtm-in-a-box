@@ -128,13 +128,14 @@ create table org_context_docs (
 
 -- ---------- generated ----------
 create table briefs (
-  id          uuid primary key default gen_random_uuid(),
-  org_id      uuid not null references orgs(id) on delete cascade,
-  jtbd_id     uuid not null references jtbd(id),
-  content     jsonb not null,
-  corpus_hash text not null,
-  model       text not null,
-  created_at  timestamptz not null default now(),
+  id           uuid primary key default gen_random_uuid(),
+  org_id       uuid not null references orgs(id) on delete cascade,
+  jtbd_id      uuid not null references jtbd(id),
+  content      jsonb not null,
+  corpus_hash  text not null,
+  profile_hash text not null,
+  model        text not null,
+  created_at   timestamptz not null default now(),
   unique (org_id, jtbd_id)
 );
 

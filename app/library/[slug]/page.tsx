@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase/server'
 import { getJtbdBySlug, getPlaybooksForJtbd } from '@/lib/retrieval/jtbd'
@@ -18,10 +18,14 @@ export default async function LibraryDetailPage({
   if (!jtbd) notFound()
 
   const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/sign-in')
+
   const { data: profile } = await supabase
-    .from('profiles').select('org_id').eq('id', user!.id).single()
+    .from('profiles').select('org_id').eq('id', user.id).single()
+  if (!profile) redirect('/sign-in')
+
   const { data: org } = await supabase
-    .from('orgs').select('*').eq('id', profile!.org_id).single<Org>()
+    .from('orgs').select('*').eq('id', profile.org_id).single<Org>()
 
   const playbooks = await getPlaybooksForJtbd(supabase, jtbd.id)
 

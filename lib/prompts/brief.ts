@@ -135,6 +135,26 @@ export function corpusHash(jtbd: Jtbd, playbooks: PlaybookWithRelations[]): stri
   return createHash('sha256').update(canonical).digest('hex')
 }
 
+/**
+ * Hashes every org field (and context-doc text) that `serializeOrg` feeds
+ * into the prompt but that `corpusHash` deliberately excludes — so a brief
+ * cached before onboarding (an all-null org) is correctly marked stale once
+ * the org's profile is filled in, even though the jtbd/playbook corpus
+ * itself has not changed.
+ */
+export function profileHash(org: Org, contextDocs: string[]): string {
+  const canonical = [
+    org.description ?? '',
+    org.problem_solved ?? '',
+    org.icp ?? '',
+    org.stage ?? '',
+    org.company_type ?? '',
+    [...org.target_motions].sort().join(','),
+    [...contextDocs].sort().join('\0'),
+  ].join('||')
+  return createHash('sha256').update(canonical).digest('hex')
+}
+
 function serializeOrg(org: Org, contextDocs: string[]): string {
   const parts = [
     '# The company you are advising',

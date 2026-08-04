@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Brief } from '@/lib/prompts/schemas'
 
 export function BriefPanel({ jtbdId, orgName }: { jtbdId: string; orgName: string }) {
@@ -8,8 +8,14 @@ export function BriefPanel({ jtbdId, orgName }: { jtbdId: string; orgName: strin
   const [stale, setStale] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Guards against React StrictMode's double-invoked effect (and any other
+  // re-render race) firing two overlapping POSTs for the same jtbdId — a
+  // cold generation runs ~72s, so a duplicate is not cheap.
+  const inFlightFor = useRef<string | null>(null)
 
   async function load(regenerate = false) {
+    if (inFlightFor.current === jtbdId) return
+    inFlightFor.current = jtbdId
     setLoading(true)
     setError(null)
     try {
@@ -24,6 +30,7 @@ export function BriefPanel({ jtbdId, orgName }: { jtbdId: string; orgName: strin
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.')
     } finally {
+      inFlightFor.current = null
       setLoading(false)
     }
   }

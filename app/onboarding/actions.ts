@@ -4,7 +4,10 @@ import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
 import { parseOnboarding } from '@/lib/org-profile'
 
-export async function saveOnboarding(formData: FormData) {
+export async function saveOnboarding(
+  _prevState: { error: string } | null,
+  formData: FormData,
+) {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/sign-in')
