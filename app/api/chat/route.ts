@@ -57,55 +57,76 @@ export async function POST(request: Request) {
   // everywhere from now on.
   const resolvedChatId: string = chatId
 
+  // Fetch the most recent 20 messages, then reverse into chronological order —
+  // ordering ascending with a limit would keep the OLDEST 20 turns instead,
+  // stranding the model on stale context for any chat longer than that.
   const { data: priorRows } = await supabase
     .from('messages')
     .select('role, content')
     .eq('chat_id', resolvedChatId)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
     .limit(20)
-  const history: ChatTurn[] = (priorRows ?? []).map((m) => ({
-    role: m.role as 'user' | 'assistant',
-    content: m.content as string,
-  }))
+  const history: ChatTurn[] = (priorRows ?? [])
+    .reverse()
+    .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content as string }))
 
-  await supabase.from('messages').insert({ chat_id: resolvedChatId, role: 'user', content: question })
+  const { error: userMsgError } = await supabase
+    .from('messages')
+    .insert({ chat_id: resolvedChatId, role: 'user', content: question })
+  if (userMsgError) {
+    return NextResponse.json({ error: 'Could not save your message.' }, { status: 500 })
+  }
 
   // ---- classify, then retrieve ----
-  const { data: jtbdRows } = await supabase.from('jtbd').select('*').order('sort_order')
-  const jtbds = ((jtbdRows ?? []) as Jtbd[]).filter((j) => j.slug !== 'uncategorized')
-
-  const anthropic = getAnthropicClient()
+  // Everything through buildChatRequest can throw (missing API key, a
+  // PostgREST error in getPlaybooksForJtbd, a nullable org.target_motions
+  // dereference) — catch it all here so every failure path still returns
+  // JSON instead of Next's non-JSON 500.
   let matched: Jtbd[] = []
+  let injectedIds: string[] = []
+  let anthropic: ReturnType<typeof getAnthropicClient>
+  let chatReq: ReturnType<typeof buildChatRequest>
   try {
-    const cReq = buildClassifyRequest(jtbds, question)
-    const cMsg = await anthropic.messages.stream(classifyRequestParams(cReq)).finalMessage()
-    const cText = cMsg.content.find((b) => b.type === 'text')
-    if (cText && cText.type === 'text') {
-      const parsed = classifySchema.safeParse(JSON.parse(cText.text))
-      if (parsed.success) matched = resolveClassification(parsed.data, jtbds)
+    const { data: jtbdRows } = await supabase.from('jtbd').select('*').order('sort_order')
+    const jtbds = ((jtbdRows ?? []) as Jtbd[]).filter((j) => j.slug !== 'uncategorized')
+
+    anthropic = getAnthropicClient()
+    try {
+      const cReq = buildClassifyRequest(jtbds, question)
+      const cMsg = await anthropic.messages.stream(classifyRequestParams(cReq)).finalMessage()
+      const cText = cMsg.content.find((b) => b.type === 'text')
+      if (cText && cText.type === 'text') {
+        const parsed = classifySchema.safeParse(JSON.parse(cText.text))
+        if (parsed.success) matched = resolveClassification(parsed.data, jtbds)
+      }
+    } catch {
+      // Classification is best-effort. An empty match produces an honest
+      // "no hive coverage" answer rather than failing the whole request.
+      matched = []
     }
+
+    const sections: { jtbd: Jtbd; playbooks: PlaybookWithRelations[] }[] = []
+    for (const j of matched) {
+      sections.push({ jtbd: j, playbooks: await getPlaybooksForJtbd(supabase, j.id) })
+    }
+    injectedIds = sections.flatMap((s) => s.playbooks.map((p) => p.id))
+
+    const { data: docs } = await supabase
+      .from('org_context_docs').select('extracted_text').eq('org_id', org.id)
+
+    chatReq = buildChatRequest({
+      sections,
+      org,
+      contextDocs: (docs ?? []).map((d) => d.extracted_text as string),
+      history,
+      question,
+    })
   } catch {
-    // Classification is best-effort. An empty match produces an honest
-    // "no hive coverage" answer rather than failing the whole request.
-    matched = []
+    return NextResponse.json(
+      { error: 'Could not prepare an answer. Please try again.' },
+      { status: 500 },
+    )
   }
-
-  const sections: { jtbd: Jtbd; playbooks: PlaybookWithRelations[] }[] = []
-  for (const j of matched) {
-    sections.push({ jtbd: j, playbooks: await getPlaybooksForJtbd(supabase, j.id) })
-  }
-  const injectedIds = sections.flatMap((s) => s.playbooks.map((p) => p.id))
-
-  const { data: docs } = await supabase
-    .from('org_context_docs').select('extracted_text').eq('org_id', org.id)
-
-  const chatReq = buildChatRequest({
-    sections,
-    org,
-    contextDocs: (docs ?? []).map((d) => d.extracted_text as string),
-    history,
-    question,
-  })
 
   // ---- stream ----
   const encoder = new TextEncoder()
@@ -126,20 +147,35 @@ export async function POST(request: Request) {
         }
         const final = await s.finalMessage()
         if (final.stop_reason === 'refusal') {
-          controller.enqueue(encoder.encode('\n\n[The model declined this request.]'))
+          const notice = '\n\n[The model declined this request.]'
+          full += notice
+          controller.enqueue(encoder.encode(notice))
         }
       } catch {
-        controller.enqueue(
-          encoder.encode('\n\n[The answer was interrupted. Please try again.]'),
-        )
+        const notice = '\n\n[The answer was interrupted. Please try again.]'
+        full += notice
+        // The originating error may itself be a client disconnect, which
+        // leaves the controller already closed — enqueueing on it would
+        // throw again and skip the cleanup below.
+        try {
+          controller.enqueue(encoder.encode(notice))
+        } catch {
+          // Nothing to deliver to; the persisted message below still
+          // records what happened.
+        }
       } finally {
         if (full.trim()) {
-          await supabase.from('messages').insert({
-            chat_id: resolvedChatId,
-            role: 'assistant',
-            content: full,
-            citations: injectedIds,
-          })
+          try {
+            await supabase.from('messages').insert({
+              chat_id: resolvedChatId,
+              role: 'assistant',
+              content: full,
+              citations: injectedIds,
+            })
+          } catch {
+            // Persisting the transcript is best-effort — it must never stop
+            // the controller from closing below.
+          }
         }
         controller.close()
       }
