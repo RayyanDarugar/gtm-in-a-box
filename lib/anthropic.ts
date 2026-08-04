@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { EFFORT, MAX_TOKENS, MODEL } from './prompts/model'
 import { briefJsonSchema } from './prompts/schemas'
 import { classifyJsonSchema } from './prompts/classify'
+import { suggestionsJsonSchema } from './prompts/suggestions'
 
 let client: Anthropic | null = null
 
@@ -60,6 +61,22 @@ export function classifyRequestParams(args: {
     output_config: {
       effort: EFFORT.classify,
       format: { type: 'json_schema' as const, schema: classifyJsonSchema },
+    },
+  }
+}
+
+export function suggestionsRequestParams(args: {
+  system: string
+  messages: Anthropic.MessageParam[]
+}) {
+  return {
+    model: MODEL,
+    max_tokens: MAX_TOKENS.suggestions,
+    system: args.system,
+    messages: args.messages,
+    output_config: {
+      effort: EFFORT.suggestions,
+      format: { type: 'json_schema' as const, schema: suggestionsJsonSchema },
     },
   }
 }
