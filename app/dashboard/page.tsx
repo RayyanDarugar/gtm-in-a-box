@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
 import { getJtbdList, type JtbdSummary } from '@/lib/retrieval/jtbd'
+import { isAdmin } from '@/lib/contribute/admin'
 import { JtbdCard } from '@/components/JtbdCard'
 import { ChatPane } from '@/components/ChatPane'
 import { SuggestionCards } from '@/components/SuggestionCards'
@@ -12,8 +13,12 @@ export default async function DashboardPage() {
   if (!user) redirect('/sign-in')
 
   const { data: profile } = await supabase
-    .from('profiles').select('org_id').eq('id', user.id).maybeSingle()
+    .from('profiles').select('org_id, email').eq('id', user.id).maybeSingle()
   if (!profile) redirect('/sign-in')
+
+  // Link only, not a gate — /admin/proposals enforces this itself, on the page
+  // and again in every action.
+  const showsAdminLink = isAdmin(profile.email as string)
 
   let jtbds: JtbdSummary[]
   try {
@@ -50,6 +55,11 @@ export default async function DashboardPage() {
           <Link href="/hive" className="text-sm underline">
             Who to talk to →
           </Link>
+          {showsAdminLink && (
+            <Link href="/admin/proposals" className="text-sm underline">
+              Review proposals →
+            </Link>
+          )}
         </div>
       </header>
 
