@@ -1,0 +1,158 @@
+import { NextResponse } from 'next/server'
+import { createServerClient } from '@/lib/supabase/server'
+import { getAnthropicClient, chatRequestParams, classifyRequestParams } from '@/lib/anthropic'
+import { buildClassifyRequest, classifySchema, resolveClassification } from '@/lib/prompts/classify'
+import { buildChatRequest, type ChatTurn } from '@/lib/prompts/chat'
+import { getPlaybooksForJtbd } from '@/lib/retrieval/jtbd'
+import type { Jtbd, Org, PlaybookWithRelations } from '@/lib/types'
+
+export const maxDuration = 300
+
+export async function POST(request: Request) {
+  let body: { chatId?: string; question?: string }
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Malformed request body.' }, { status: 400 })
+  }
+
+  const question = (body.question ?? '').trim()
+  if (!question) {
+    return NextResponse.json({ error: 'Ask a question first.' }, { status: 400 })
+  }
+
+  const supabase = await createServerClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
+
+  const { data: profile } = await supabase
+    .from('profiles').select('org_id').eq('id', user.id).single()
+  if (!profile) return NextResponse.json({ error: 'No profile' }, { status: 401 })
+
+  const { data: org } = await supabase
+    .from('orgs').select('*').eq('id', profile.org_id).single<Org>()
+  if (!org) return NextResponse.json({ error: 'No workspace' }, { status: 404 })
+
+  // ---- resolve or create the chat, scoped to this org ----
+  let chatId = body.chatId ?? null
+  if (chatId) {
+    const { data: existing } = await supabase
+      .from('chats').select('id').eq('id', chatId).eq('org_id', org.id).maybeSingle()
+    if (!existing) chatId = null
+  }
+  if (!chatId) {
+    const { data: created, error } = await supabase
+      .from('chats')
+      .insert({ org_id: org.id, title: question.slice(0, 80) })
+      .select('id')
+      .single()
+    if (error || !created) {
+      return NextResponse.json({ error: 'Could not start a chat.' }, { status: 500 })
+    }
+    chatId = created.id as string
+  }
+
+  // Narrow once, here. `chatId` is `string | null` above, and TypeScript will not
+  // carry the narrowing into the ReadableStream closure below — use this const
+  // everywhere from now on.
+  const resolvedChatId: string = chatId
+
+  const { data: priorRows } = await supabase
+    .from('messages')
+    .select('role, content')
+    .eq('chat_id', resolvedChatId)
+    .order('created_at', { ascending: true })
+    .limit(20)
+  const history: ChatTurn[] = (priorRows ?? []).map((m) => ({
+    role: m.role as 'user' | 'assistant',
+    content: m.content as string,
+  }))
+
+  await supabase.from('messages').insert({ chat_id: resolvedChatId, role: 'user', content: question })
+
+  // ---- classify, then retrieve ----
+  const { data: jtbdRows } = await supabase.from('jtbd').select('*').order('sort_order')
+  const jtbds = ((jtbdRows ?? []) as Jtbd[]).filter((j) => j.slug !== 'uncategorized')
+
+  const anthropic = getAnthropicClient()
+  let matched: Jtbd[] = []
+  try {
+    const cReq = buildClassifyRequest(jtbds, question)
+    const cMsg = await anthropic.messages.stream(classifyRequestParams(cReq)).finalMessage()
+    const cText = cMsg.content.find((b) => b.type === 'text')
+    if (cText && cText.type === 'text') {
+      const parsed = classifySchema.safeParse(JSON.parse(cText.text))
+      if (parsed.success) matched = resolveClassification(parsed.data, jtbds)
+    }
+  } catch {
+    // Classification is best-effort. An empty match produces an honest
+    // "no hive coverage" answer rather than failing the whole request.
+    matched = []
+  }
+
+  const sections: { jtbd: Jtbd; playbooks: PlaybookWithRelations[] }[] = []
+  for (const j of matched) {
+    sections.push({ jtbd: j, playbooks: await getPlaybooksForJtbd(supabase, j.id) })
+  }
+  const injectedIds = sections.flatMap((s) => s.playbooks.map((p) => p.id))
+
+  const { data: docs } = await supabase
+    .from('org_context_docs').select('extracted_text').eq('org_id', org.id)
+
+  const chatReq = buildChatRequest({
+    sections,
+    org,
+    contextDocs: (docs ?? []).map((d) => d.extracted_text as string),
+    history,
+    question,
+  })
+
+  // ---- stream ----
+  const encoder = new TextEncoder()
+  let full = ''
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      try {
+        const s = anthropic.messages.stream(chatRequestParams(chatReq))
+        for await (const event of s) {
+          if (
+            event.type === 'content_block_delta' &&
+            event.delta.type === 'text_delta'
+          ) {
+            full += event.delta.text
+            controller.enqueue(encoder.encode(event.delta.text))
+          }
+        }
+        const final = await s.finalMessage()
+        if (final.stop_reason === 'refusal') {
+          controller.enqueue(encoder.encode('\n\n[The model declined this request.]'))
+        }
+      } catch {
+        controller.enqueue(
+          encoder.encode('\n\n[The answer was interrupted. Please try again.]'),
+        )
+      } finally {
+        if (full.trim()) {
+          await supabase.from('messages').insert({
+            chat_id: resolvedChatId,
+            role: 'assistant',
+            content: full,
+            citations: injectedIds,
+          })
+        }
+        controller.close()
+      }
+    },
+  })
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Chat-Id': resolvedChatId,
+      'X-Injected-Playbooks': injectedIds.join(','),
+      'X-Matched-Jtbd': matched.map((j) => j.slug).join(','),
+    },
+  })
+}
