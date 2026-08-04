@@ -17,7 +17,8 @@ create table jtbd (
   so_that     text not null,
   stage_group text not null,
   sort_order  int not null,
-  guide_md    text
+  guide_md    text,
+  status      text not null default 'published' check (status in ('published', 'proposed'))
 );
 
 create table motions (
@@ -115,6 +116,9 @@ create table profiles (
 );
 create index profiles_org_idx on profiles (org_id);
 
+alter table jtbd add column proposed_by uuid references profiles(id) on delete set null;
+create index jtbd_status_idx on jtbd (status);
+
 create table org_context_docs (
   id             uuid primary key default gen_random_uuid(),
   org_id         uuid not null references orgs(id) on delete cascade,
@@ -172,7 +176,7 @@ alter table playbooks        enable row level security;
 alter table playbook_motions enable row level security;
 alter table assets           enable row level security;
 
-create policy kb_read on jtbd             for select to authenticated using (true);
+create policy kb_read on jtbd for select to authenticated using (status = 'published' or proposed_by = auth.uid());
 create policy kb_read on motions          for select to authenticated using (true);
 create policy kb_read on companies        for select to authenticated using (true);
 create policy kb_read on contributors     for select to authenticated using (true);
@@ -212,3 +216,22 @@ create policy own_chats on chats for all to authenticated
 create policy own_messages on messages for all to authenticated
   using (chat_id in (select id from chats where org_id = current_org_id()))
   with check (chat_id in (select id from chats where org_id = current_org_id()));
+
+create policy propose_jtbd on jtbd for insert to authenticated
+  with check (status = 'proposed' and proposed_by = auth.uid());
+
+create policy contribute_playbook on playbooks for insert to authenticated
+  with check (source = 'in_app' and status = 'published' and source_hash is null);
+
+create policy contribute_playbook_motions on playbook_motions for insert to authenticated
+  with check (
+    playbook_id in (select id from playbooks where source = 'in_app')
+  );
+
+create policy contribute_assets on assets for insert to authenticated
+  with check (
+    playbook_id in (select id from playbooks where source = 'in_app')
+  );
+
+create policy contribute_contributor on contributors for insert to authenticated
+  with check (true);
