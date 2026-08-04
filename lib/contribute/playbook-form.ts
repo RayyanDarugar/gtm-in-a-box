@@ -10,9 +10,14 @@ const CONFIDENCE_VALUES = [
 ] as const
 
 export const playbookFormSchema = z.object({
-  jtbd_id: z.string().min(1),
-  one_sentence: z.string().min(1),
-  what_we_tried: z.string().min(1),
+  // Messages are user-facing: these three are the only reachable failures on
+  // this form, and zod's defaults ("Too small: expected string to have >=1
+  // characters") are not something to show a founder mid-contribution.
+  jtbd_id: z.string().min(1, 'Choose the job this playbook belongs to.'),
+  one_sentence: z.string().min(1, 'Sum it up in one sentence — this becomes the card title.'),
+  what_we_tried: z
+    .string()
+    .min(1, 'Tell us what you actually did — this is the most useful field in the form.'),
   use_when: z.string().nullable(),
   do_not_use_when: z.string().nullable(),
   desired_outcome: z.string().nullable(),
@@ -22,7 +27,9 @@ export const playbookFormSchema = z.object({
   what_worked: z.string().nullable(),
   what_did_not_work: z.string().nullable(),
   evidence: z.string().nullable(),
-  confidence: z.enum(CONFIDENCE_VALUES).nullable(),
+  confidence: z
+    .enum(CONFIDENCE_VALUES, { error: 'Pick one of the four confidence levels.' })
+    .nullable(),
   customization: z.string().nullable(),
   open_questions: z.string().nullable(),
   assets_raw: z.string().nullable(),

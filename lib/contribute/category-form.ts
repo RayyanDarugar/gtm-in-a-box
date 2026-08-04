@@ -14,9 +14,10 @@ export const STAGE_GROUP_OPTIONS = [
 ] as const
 
 export const categoryFormSchema = z.object({
-  title: z.string().min(1),
-  so_that: z.string().min(1),
-  stage_group: z.enum(STAGE_GROUP_OPTIONS),
+  // Messages are user-facing — zod's defaults read as internal error text.
+  title: z.string().min(1, 'Give the category a title.'),
+  so_that: z.string().min(1, 'Finish the "so that…" sentence — it is what makes the job legible.'),
+  stage_group: z.enum(STAGE_GROUP_OPTIONS, { error: 'Pick one of the eight bands.' }),
   rationale: z.string().nullable(),
 })
 

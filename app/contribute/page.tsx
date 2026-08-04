@@ -42,8 +42,8 @@ export default async function ContributePage() {
         <div>
           <h1 className="text-5xl font-semibold">Contribute a playbook</h1>
           <p className="mt-3 text-[var(--ink-muted)]">
-            Anything you have actually run. Two fields are required — the rest make it more
-            useful to the next founder.
+            Anything you have actually run. Three fields are required — the category, the
+            one-sentence summary, and the story. The rest make it more useful to the next founder.
           </p>
         </div>
         <Link href="/dashboard" className="text-sm underline">

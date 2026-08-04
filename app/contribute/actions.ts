@@ -6,7 +6,38 @@ import { normalizeName } from '@/lib/import/normalize'
 import { parsePlaybookForm, preparePlaybook } from '@/lib/contribute/playbook-form'
 import { parseCategoryForm, prepareProposal } from '@/lib/contribute/category-form'
 
-export type ActionState = { error?: string; fieldErrors?: Record<string, string>; ok?: string }
+export type ActionState = {
+  error?: string
+  fieldErrors?: Record<string, string>
+  ok?: string
+  /** The raw submission, echoed back so a failed action can re-populate the
+   *  form. Never set on the success path — see `submittedValues`. */
+  values?: Record<string, string | string[]>
+}
+
+/**
+ * React 19 calls `requestFormReset` on every `<form action={fn}>` submission,
+ * before the action runs, and honours it whatever the action returns. An input
+ * with no `defaultValue` therefore comes back empty on failure — someone who
+ * writes a 600-word story and mistypes one field loses all of it. Echoing the
+ * submission back lets the form components set it as their defaults, which is
+ * what the reset restores to.
+ *
+ * Must be included on EVERY failure return and on NO success return, or a
+ * fresh form would be pre-filled with the previous contribution.
+ */
+function submittedValues(formData: FormData): Record<string, string | string[]> {
+  const values: Record<string, string | string[]> = {}
+  for (const [key, raw] of formData.entries()) {
+    // Skip React's internal action-id fields and any uploaded file.
+    if (key.startsWith('$') || typeof raw !== 'string') continue
+    const existing = values[key]
+    if (existing === undefined) values[key] = raw
+    else if (Array.isArray(existing)) existing.push(raw)
+    else values[key] = [existing, raw]
+  }
+  return values
+}
 
 /**
  * Resolve — or create — the contributors row bound to the signed-in user's
@@ -97,23 +128,25 @@ export async function submitPlaybook(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const values = submittedValues(formData)
+
   const parsed = parsePlaybookForm(formData)
   if (!parsed.ok) {
-    return { error: 'Some fields need attention.', fieldErrors: parsed.errors }
+    return { error: 'Some fields need attention.', fieldErrors: parsed.errors, values }
   }
 
   let result: ActionState
   try {
     const supabase = await createServerClient()
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return { error: 'Your session expired. Sign in and try again.' }
+    if (!user) return { error: 'Your session expired. Sign in and try again.', values }
 
     const { data: profile } = await supabase
       .from('profiles')
       .select('org_id, full_name, email')
       .eq('id', user.id)
       .maybeSingle()
-    if (!profile) return { error: 'Your session expired. Sign in and try again.' }
+    if (!profile) return { error: 'Your session expired. Sign in and try again.', values }
 
     const { data: org } = await supabase
       .from('orgs').select('slug').eq('id', profile.org_id).maybeSingle()
@@ -147,7 +180,7 @@ export async function submitPlaybook(
       .eq('id', parsed.value.jtbd_id)
       .eq('status', 'published')
       .maybeSingle()
-    if (!jtbd) return { error: 'That category is no longer available. Pick another.' }
+    if (!jtbd) return { error: 'That category is no longer available. Pick another.', values }
 
     const prepared = preparePlaybook(
       parsed.value,
@@ -163,7 +196,7 @@ export async function submitPlaybook(
       .select('id')
       .single()
     if (insertErr || !inserted) {
-      return { error: 'Could not save your playbook. Try again.' }
+      return { error: 'Could not save your playbook. Try again.', values }
     }
     const playbookId = inserted.id as string
 
@@ -176,19 +209,21 @@ export async function submitPlaybook(
       const { error } = await supabase
         .from('playbook_motions')
         .insert(prepared.motions.map((m) => ({ playbook_id: playbookId, motion_slug: m })))
-      if (error) return await deleteOrphanedPlaybook(supabase, playbookId)
+      if (error) return { ...(await deleteOrphanedPlaybook(supabase, playbookId)), values }
     }
 
     if (prepared.assets.length) {
       const { error } = await supabase
         .from('assets')
         .insert(prepared.assets.map((a) => ({ playbook_id: playbookId, ...a })))
-      if (error) return await deleteOrphanedPlaybook(supabase, playbookId)
+      if (error) return { ...(await deleteOrphanedPlaybook(supabase, playbookId)), values }
     }
 
+    // No `values` on the success path — the form is replaced by the success
+    // banner, and echoing them back would pre-fill the next contribution.
     result = { ok: 'Thanks — your playbook is live in the library.' }
   } catch {
-    return { error: 'Something went wrong saving your playbook. Try again.' }
+    return { error: 'Something went wrong saving your playbook. Try again.', values }
   }
 
   // Outside the try/catch on purpose: if revalidatePath throws, the save
@@ -203,15 +238,17 @@ export async function proposeCategory(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const values = submittedValues(formData)
+
   const parsed = parseCategoryForm(formData)
   if (!parsed.ok) {
-    return { error: 'Some fields need attention.', fieldErrors: parsed.errors }
+    return { error: 'Some fields need attention.', fieldErrors: parsed.errors, values }
   }
 
   try {
     const supabase = await createServerClient()
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return { error: 'Your session expired. Sign in and try again.' }
+    if (!user) return { error: 'Your session expired. Sign in and try again.', values }
 
     const proposal = prepareProposal(parsed.value, user.id)
 
@@ -219,15 +256,19 @@ export async function proposeCategory(
       .from('jtbd').select('id, title, status').eq('slug', proposal.slug).maybeSingle()
     if (clash) {
       return clash.status === 'published'
-        ? { error: `"${clash.title}" already exists. Contribute a playbook to it instead.` }
-        : { error: 'That category has already been proposed and is awaiting review.' }
+        ? {
+            error: `"${clash.title}" already exists. Contribute a playbook to it instead.`,
+            values,
+          }
+        : { error: 'That category has already been proposed and is awaiting review.', values }
     }
 
     const { error } = await supabase.from('jtbd').insert(proposal)
-    if (error) return { error: 'Something went wrong sending your proposal. Try again.' }
+    if (error) return { error: 'Something went wrong sending your proposal. Try again.', values }
 
+    // No `values` on the success path — see `submittedValues`.
     return { ok: 'Proposed. It will appear in the library once it is approved.' }
   } catch {
-    return { error: 'Something went wrong sending your proposal. Try again.' }
+    return { error: 'Something went wrong sending your proposal. Try again.', values }
   }
 }

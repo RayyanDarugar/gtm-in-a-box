@@ -2,14 +2,16 @@
 
 import { useActionState } from 'react'
 import { proposeCategory, type ActionState } from '@/app/contribute/actions'
-import { Area, Field, SuccessBanner } from '@/components/PlaybookForm'
+import { Area, CONTROL, defaultValueOf, Field, SuccessBanner } from '@/components/PlaybookForm'
 import { STAGE_GROUP_OPTIONS } from '@/lib/contribute/category-form'
-
-const CONTROL = 'rounded border border-[var(--border)] bg-[var(--surface)] p-2'
 
 export function CategoryProposalForm() {
   const [state, action, pending] = useActionState<ActionState, FormData>(proposeCategory, {})
   const fe = state.fieldErrors ?? {}
+  // React resets the form on every submission, so the failure paths have to
+  // echo the submission back as defaults or the proposal is retyped from
+  // scratch — see `defaultValueOf`.
+  const dv = (name: string) => defaultValueOf(state.values, name)
 
   if (state.ok) return <SuccessBanner message={state.ok} />
 
@@ -22,7 +24,13 @@ export function CategoryProposalForm() {
 
       <form action={action} className="flex flex-col gap-5">
         <Field name="title" label="Category title" error={fe.title}>
-          <input id="title" name="title" required className={CONTROL} />
+          <input
+            id="title"
+            name="title"
+            required
+            defaultValue={dv('title')}
+            className={CONTROL}
+          />
         </Field>
 
         <Field
@@ -30,11 +38,23 @@ export function CategoryProposalForm() {
           label="So that… (finish the sentence a founder would)"
           error={fe.so_that}
         >
-          <input id="so_that" name="so_that" required className={CONTROL} />
+          <input
+            id="so_that"
+            name="so_that"
+            required
+            defaultValue={dv('so_that')}
+            className={CONTROL}
+          />
         </Field>
 
         <Field name="stage_group" label="Which band does it belong to?" error={fe.stage_group}>
-          <select id="stage_group" name="stage_group" required defaultValue="" className={CONTROL}>
+          <select
+            id="stage_group"
+            name="stage_group"
+            required
+            defaultValue={dv('stage_group')}
+            className={CONTROL}
+          >
             <option value="">Choose a band…</option>
             {STAGE_GROUP_OPTIONS.map((g) => (
               <option key={g} value={g}>{g}</option>
@@ -47,7 +67,7 @@ export function CategoryProposalForm() {
           label="Why doesn't an existing category cover this?"
           error={fe.rationale}
         >
-          <Area name="rationale" rows={3} />
+          <Area name="rationale" rows={3} defaultValue={dv('rationale')} />
         </Field>
 
         {state.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
