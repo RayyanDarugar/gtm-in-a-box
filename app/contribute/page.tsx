@@ -1,0 +1,77 @@
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { createServerClient } from '@/lib/supabase/server'
+import { getJtbdList, type JtbdSummary } from '@/lib/retrieval/jtbd'
+import { PlaybookForm } from '@/components/PlaybookForm'
+import { CategoryProposalForm } from '@/components/CategoryProposalForm'
+
+export default async function ContributePage() {
+  const supabase = await createServerClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/sign-in')
+
+  const { data: profile } = await supabase
+    .from('profiles').select('org_id').eq('id', user.id).maybeSingle()
+  if (!profile) redirect('/sign-in')
+
+  // getJtbdList throws on any query error. An unwrapped call here would
+  // surface as an unhandled HTML 500 — render a readable failure instead.
+  let jtbds: JtbdSummary[]
+  try {
+    jtbds = await getJtbdList(supabase)
+  } catch {
+    return (
+      <main className="mx-auto max-w-2xl p-8">
+        <h1 className="text-5xl font-semibold">Contribute a playbook</h1>
+        <p className="mt-8 text-[var(--ink-muted)]">
+          Could not load the category list right now, so the form can&apos;t be filled in yet.
+          Try again in a moment.
+        </p>
+        <Link href="/dashboard" className="mt-6 inline-block text-sm underline">
+          ← Back to your library
+        </Link>
+      </main>
+    )
+  }
+
+  const categories = jtbds.map((j) => ({ id: j.id, title: j.title }))
+
+  return (
+    <main className="mx-auto max-w-2xl p-8">
+      <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-5xl font-semibold">Contribute a playbook</h1>
+          <p className="mt-3 text-[var(--ink-muted)]">
+            Anything you have actually run. Two fields are required — the rest make it more
+            useful to the next founder.
+          </p>
+        </div>
+        <Link href="/dashboard" className="text-sm underline">
+          ← Back to your library
+        </Link>
+      </header>
+
+      <section
+        className="rounded-lg border p-6"
+        style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+      >
+        <PlaybookForm categories={categories} />
+      </section>
+
+      <section className="mt-12">
+        <h2 className="mb-1 font-[family-name:var(--font-space-mono)] text-sm uppercase tracking-wide text-[var(--ink-muted)]">
+          Propose a new category
+        </h2>
+        <p className="mb-5 text-[var(--ink-muted)]">
+          Nothing in the library fits what you ran? Tell the owner what is missing.
+        </p>
+        <div
+          className="rounded-lg border p-6"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <CategoryProposalForm />
+        </div>
+      </section>
+    </main>
+  )
+}

@@ -43,9 +43,14 @@ export default async function DashboardPage() {
             Fifteen jobs, backed by what the hive has actually run.
           </p>
         </div>
-        <Link href="/hive" className="text-sm underline">
-          Who to talk to →
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link href="/contribute" className="text-sm underline">
+            Contribute a playbook →
+          </Link>
+          <Link href="/hive" className="text-sm underline">
+            Who to talk to →
+          </Link>
+        </div>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-3">
