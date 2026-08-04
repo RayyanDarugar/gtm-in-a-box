@@ -1,0 +1,78 @@
+import { COMPANY_TYPES, MOTIONS, STAGES } from '@/lib/types'
+import { saveOnboarding } from './actions'
+
+export default function OnboardingPage() {
+  async function handleSaveOnboarding(formData: FormData) {
+    'use server'
+    await saveOnboarding(formData)
+  }
+
+  return (
+    <main className="mx-auto max-w-2xl p-8">
+      <h1 className="text-5xl font-semibold">Tell us about your company</h1>
+      <p className="mt-3 text-[var(--ink-muted)]">
+        Everything here is optional. The more you share, the more specific the guidance —
+        but you can start with nothing and fill it in later.
+      </p>
+
+      <form action={handleSaveOnboarding} className="mt-8 flex flex-col gap-5">
+        <label className="flex flex-col gap-2">
+          <span className="font-semibold">What does your product do?</span>
+          <textarea name="description" rows={3}
+            className="rounded border border-[var(--border)] p-3" />
+        </label>
+
+        <label className="flex flex-col gap-2">
+          <span className="font-semibold">What problem does it solve?</span>
+          <textarea name="problem_solved" rows={3}
+            className="rounded border border-[var(--border)] p-3" />
+        </label>
+
+        <label className="flex flex-col gap-2">
+          <span className="font-semibold">Who do you sell to?</span>
+          <textarea name="icp" rows={2}
+            className="rounded border border-[var(--border)] p-3" />
+        </label>
+
+        <label className="flex flex-col gap-2">
+          <span className="font-semibold">Stage</span>
+          <select name="stage" defaultValue=""
+            className="rounded border border-[var(--border)] p-3">
+            <option value="">Not sure yet</option>
+            {STAGES.map((s) => (
+              <option key={s.value} value={s.value}>{s.label}</option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-2">
+          <span className="font-semibold">Company type</span>
+          <select name="company_type" defaultValue=""
+            className="rounded border border-[var(--border)] p-3">
+            <option value="">Not sure yet</option>
+            {COMPANY_TYPES.map((c) => (
+              <option key={c.value} value={c.value}>{c.label}</option>
+            ))}
+          </select>
+        </label>
+
+        <fieldset className="flex flex-col gap-2">
+          <legend className="font-semibold">GTM motions you have in mind</legend>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {MOTIONS.filter((m) => !['all', 'other'].includes(m.slug)).map((m) => (
+              <label key={m.slug} className="flex items-center gap-2">
+                <input type="checkbox" name="target_motions" value={m.slug} />
+                <span>{m.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <button type="submit"
+          className="rounded bg-[var(--navy)] p-3 font-medium text-white">
+          Go to my library
+        </button>
+      </form>
+    </main>
+  )
+}
