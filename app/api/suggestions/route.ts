@@ -24,23 +24,33 @@ export async function GET(request: Request) {
     .from('orgs').select('*').eq('id', profile.org_id).single<Org>()
   if (!org) return NextResponse.json({ error: 'No workspace' }, { status: 404 })
 
-  const { data: docs } = await supabase
-    .from('org_context_docs').select('extracted_text').eq('org_id', org.id)
-  const pHash = profileHash(org, (docs ?? []).map((d) => d.extracted_text as string))
+  // Everything through rankCandidates can throw (a PostgREST error inside
+  // getJtbdList, a transient connection error) — catch it all here so every
+  // failure path still returns JSON instead of Next's non-JSON 500.
+  let pHash: string
+  let candidates: ReturnType<typeof rankCandidates>
+  try {
+    const { data: docs } = await supabase
+      .from('org_context_docs').select('extracted_text').eq('org_id', org.id)
+    pHash = profileHash(org, (docs ?? []).map((d) => d.extracted_text as string))
 
-  if (!force) {
-    const { data: cached } = await supabase
-      .from('suggestions')
-      .select('content, profile_hash')
-      .eq('org_id', org.id)
-      .maybeSingle()
-    if (cached && cached.profile_hash === pHash) {
-      return NextResponse.json({ suggestions: cached.content, cached: true })
+    if (!force) {
+      const { data: cached } = await supabase
+        .from('suggestions')
+        .select('content, profile_hash')
+        .eq('org_id', org.id)
+        .maybeSingle()
+      if (cached && cached.profile_hash === pHash) {
+        return NextResponse.json({ suggestions: cached.content, cached: true })
+      }
     }
+
+    const jtbds = await getJtbdList(supabase)
+    candidates = rankCandidates(jtbds, org)
+  } catch {
+    return NextResponse.json({ error: 'Could not load suggestions.' }, { status: 500 })
   }
 
-  const jtbds = await getJtbdList(supabase)
-  const candidates = rankCandidates(jtbds, org)
   if (candidates.length === 0) {
     return NextResponse.json({ suggestions: { suggestions: [] }, cached: false })
   }
