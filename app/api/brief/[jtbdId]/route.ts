@@ -5,7 +5,7 @@ import { getAnthropicClient, briefRequestParams } from '@/lib/anthropic'
 import { buildBriefRequest, corpusHash, profileHash } from '@/lib/prompts/brief'
 import { briefSchema } from '@/lib/prompts/schemas'
 import { MODEL } from '@/lib/prompts/model'
-import { getPlaybooksForJtbd } from '@/lib/retrieval/jtbd'
+import { getPlaybooksForJtbd, PUBLISHED_JTBD_FILTER } from '@/lib/retrieval/jtbd'
 import type { Jtbd, Org, PlaybookWithRelations } from '@/lib/types'
 
 // Cold generation has measured 72s; the default serverless timeout is well
@@ -30,7 +30,7 @@ export async function POST(
   const { data: org } = await supabase
     .from('orgs').select('*').eq('id', profile.org_id).single<Org>()
   const { data: jtbd } = await supabase
-    .from('jtbd').select('*').eq('id', jtbdId).single<Jtbd>()
+    .from('jtbd').select('*').eq('id', jtbdId).eq('status', PUBLISHED_JTBD_FILTER).single<Jtbd>()
   if (!org || !jtbd) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   // Everything through buildBriefRequest can throw (a transient PostgREST
