@@ -34,13 +34,63 @@ async function resolveContributorId(
   const normalized = normalizeName(displayName)
   if (!normalized) return null
 
+  // `normalized_name` is `unique not null` and the importer's own upsert
+  // (lib/import/playbooks.ts, onConflict: 'normalized_name') depends on that
+  // uniqueness, so it cannot be dropped or reused as-is. An app-created
+  // contributor's name can collide with an imported one (e.g. two different
+  // "Thomas Zang"s), so suffix the profile id onto the normalized name —
+  // collision-free by construction, since profile ids are unique, and never
+  // collides with an imported row, since imported names never contain "#".
+  // normalized_name is an internal dedup key only — never displayed, grouped
+  // on, or looked up by anything else in the app — so the suffix is safe.
+  // Do not strip it "for tidiness"; that reintroduces the collision.
   const { data: created, error } = await supabase
     .from('contributors')
-    .insert({ name: displayName.trim(), normalized_name: normalized, profile_id: userId })
+    .insert({
+      name: displayName.trim(),
+      normalized_name: `${normalized}#${userId}`,
+      profile_id: userId,
+    })
     .select('id')
     .single()
-  if (error || !created) return null
-  return created.id as string
+  if (!error && created) return created.id as string
+
+  // Two concurrent submissions can both miss the `existing` select above and
+  // both reach this insert; the second hits the profile_id unique
+  // constraint and lands here. Re-check once for the row the other request
+  // just created instead of giving up and publishing unattributed.
+  const { data: retryExisting } = await supabase
+    .from('contributors')
+    .select('id')
+    .eq('profile_id', userId)
+    .maybeSingle()
+  return retryExisting ? (retryExisting.id as string) : null
+}
+
+/**
+ * Delete a playbook whose motions or assets insert failed. Under RLS, a
+ * DELETE that matches no row the caller is permitted to delete returns
+ * success with zero rows affected — it does not error — so the result must
+ * be inspected, not just awaited, or a failed rollback is indistinguishable
+ * from a successful one and the orphan sits published in the library while
+ * the user is told nothing was saved.
+ */
+async function deleteOrphanedPlaybook(
+  supabase: Awaited<ReturnType<typeof createServerClient>>,
+  playbookId: string,
+): Promise<ActionState> {
+  const { data: removed } = await supabase
+    .from('playbooks')
+    .delete()
+    .eq('id', playbookId)
+    .select('id')
+  if (removed?.length === 1) {
+    return { error: 'Something went wrong saving your playbook. Nothing was saved — try again.' }
+  }
+  return {
+    error:
+      'Something went wrong finishing your playbook. It was created but may be incomplete — contact the workspace owner.',
+  }
 }
 
 export async function submitPlaybook(
@@ -126,20 +176,14 @@ export async function submitPlaybook(
       const { error } = await supabase
         .from('playbook_motions')
         .insert(prepared.motions.map((m) => ({ playbook_id: playbookId, motion_slug: m })))
-      if (error) {
-        await supabase.from('playbooks').delete().eq('id', playbookId)
-        return { error: 'Something went wrong saving your playbook. Nothing was saved — try again.' }
-      }
+      if (error) return await deleteOrphanedPlaybook(supabase, playbookId)
     }
 
     if (prepared.assets.length) {
       const { error } = await supabase
         .from('assets')
         .insert(prepared.assets.map((a) => ({ playbook_id: playbookId, ...a })))
-      if (error) {
-        await supabase.from('playbooks').delete().eq('id', playbookId)
-        return { error: 'Something went wrong saving your playbook. Nothing was saved — try again.' }
-      }
+      if (error) return await deleteOrphanedPlaybook(supabase, playbookId)
     }
 
     result = { ok: 'Thanks — your playbook is live in the library.' }
