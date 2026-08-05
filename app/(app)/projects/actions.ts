@@ -1,0 +1,285 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { createServerClient } from '@/lib/supabase/server'
+import { getJtbdList } from '@/lib/retrieval/jtbd'
+import { getProjectWithTasks, nextSortOrder } from '@/lib/retrieval/projects'
+import {
+  buildProjectSuggestRequest,
+  parseSuggestResponse,
+  type SuggestedTask,
+  type SuggestResult,
+} from '@/lib/prompts/project-suggest'
+import { getAnthropicClient, projectSuggestRequestParams } from '@/lib/anthropic'
+import { submittedValues } from '@/lib/form-values'
+import type { Org } from '@/lib/types'
+import type { ActionState } from '@/app/(app)/contribute/actions'
+
+const EXPIRED: ActionState = { error: 'Your session expired. Sign in and try again.' }
+
+/**
+ * Ask the model which jobs serve this goal, and return storable tasks.
+ *
+ * Never throws — a failed suggestion must not lose a project the founder just
+ * created. Returns a discriminated `SuggestResult` rather than a bare array
+ * so callers can tell "the model had nothing to add" (`ok: true, tasks: []`)
+ * apart from "the call never succeeded" (`ok: false`) — a 429, a timeout, a
+ * response truncated at `max_tokens`, or unparseable JSON all land on
+ * `ok: false`. Callers decide what to tell the founder and whether to log.
+ */
+async function suggestTasks(args: {
+  supabase: Awaited<ReturnType<typeof createServerClient>>
+  org: Org
+  goal: string
+  existingTasks: { jtbd_id: string | null; title: string }[]
+}): Promise<SuggestResult> {
+  try {
+    const jtbds = await getJtbdList(args.supabase)
+    if (!jtbds.length) return { ok: true, tasks: [] }
+
+    // The allowlist: only ids we actually injected can come back.
+    const allowed = new Map(jtbds.map((j) => [j.id, j.title]))
+    const exclude = new Set(
+      args.existingTasks.map((t) => t.jtbd_id).filter((id): id is string => Boolean(id)),
+    )
+
+    const { system, messages } = buildProjectSuggestRequest({
+      jtbds,
+      org: args.org,
+      goal: args.goal,
+      existingTasks: args.existingTasks,
+    })
+
+    const res = await getAnthropicClient()
+      .messages.stream(projectSuggestRequestParams({ system, messages }))
+      .finalMessage()
+
+    const block = res.content.find((b) => b.type === 'text')
+    const text = block && block.type === 'text' ? block.text : undefined
+    return parseSuggestResponse(text, allowed, exclude)
+  } catch {
+    return { ok: false }
+  }
+}
+
+/**
+ * Insert suggested tasks starting at `baseSortOrder`, preserving the model's
+ * order. Returns the insert error's message, or `null` on success — including
+ * when there is nothing to insert. Shared by every call site so the row
+ * shape (and its error handling) cannot drift between them.
+ */
+async function insertSuggestions(
+  supabase: Awaited<ReturnType<typeof createServerClient>>,
+  projectId: string,
+  suggested: SuggestedTask[],
+  baseSortOrder: number,
+): Promise<string | null> {
+  if (!suggested.length) return null
+  const { error } = await supabase.from('project_tasks').insert(
+    suggested.map((s, i) => ({
+      project_id: projectId,
+      title: s.title,
+      jtbd_id: s.jtbd_id,
+      rationale: s.rationale,
+      source: 'suggested' as const,
+      sort_order: baseSortOrder + i,
+    })),
+  )
+  return error ? error.message : null
+}
+
+async function loadOrg(supabase: Awaited<ReturnType<typeof createServerClient>>) {
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return null
+  const { data: profile } = await supabase
+    .from('profiles').select('org_id').eq('id', user.id).maybeSingle()
+  if (!profile) return null
+  const { data: org } = await supabase
+    .from('orgs').select('*').eq('id', profile.org_id).maybeSingle()
+  if (!org) return null
+  return { user, org: org as unknown as Org }
+}
+
+export async function createProject(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const values = submittedValues(formData)
+  const goal = String(formData.get('goal') ?? '').trim()
+  const targetDate = String(formData.get('target_date') ?? '').trim()
+
+  if (!goal) {
+    return { error: 'Some fields need attention.', fieldErrors: { goal: 'Describe what you are trying to achieve.' }, values }
+  }
+
+  let projectId: string
+  try {
+    const supabase = await createServerClient()
+    const ctx = await loadOrg(supabase)
+    if (!ctx) return { ...EXPIRED, values }
+
+    const { data: created, error } = await supabase
+      .from('projects')
+      .insert({
+        org_id: ctx.org.id,
+        goal,
+        target_date: targetDate || null,
+        created_by: ctx.user.id,
+      })
+      .select('id')
+      .single()
+    if (error || !created) return { error: 'Could not create your project. Try again.', values }
+    projectId = created.id as string
+
+    const suggested = await suggestTasks({ supabase, org: ctx.org, goal, existingTasks: [] })
+    if (suggested.ok) {
+      // The project is real either way, so a failed task insert is not worth
+      // discarding the founder's goal over — they land on an empty board.
+      await insertSuggestions(supabase, projectId, suggested.tasks, 0)
+    } else {
+      // Same reasoning applies to a failed model call: the founder still
+      // gets a real project, just with an empty board. But a persistent
+      // outage must not vanish silently — it goes to the server logs (same
+      // pattern as the insert-failure logging in completeTask/resuggest).
+      console.error('createProject: suggestTasks call failed', { projectId })
+    }
+  } catch {
+    return { error: 'Something went wrong creating your project. Try again.', values }
+  }
+
+  revalidatePath('/projects', 'layout')
+  // Outside the try/catch: redirect() works by throwing NEXT_REDIRECT, and
+  // catching it would swallow the navigation and strand the founder on the form.
+  redirect(`/projects/${projectId}`)
+}
+
+export async function completeTask(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const taskId = String(formData.get('task_id') ?? '').trim()
+  const projectId = String(formData.get('project_id') ?? '').trim()
+  if (!taskId || !projectId) return { error: 'Missing task. Reload the page.' }
+
+  try {
+    const supabase = await createServerClient()
+    const ctx = await loadOrg(supabase)
+    if (!ctx) return EXPIRED
+
+    const { data: done, error } = await supabase
+      .from('project_tasks')
+      .update({ status: 'done', completed_at: new Date().toISOString() })
+      .eq('id', taskId)
+      .eq('project_id', projectId)
+      .select('id')
+    if (error) return { error: 'Could not update that task. Try again.' }
+    if (!done?.length) return { error: 'That task is no longer there. Reload the page.' }
+
+    // Reconsider what is next, now that something has actually moved.
+    const current = await getProjectWithTasks(supabase, projectId)
+    if (current) {
+      const suggested = await suggestTasks({
+        supabase,
+        org: ctx.org,
+        goal: current.project.goal,
+        existingTasks: current.tasks.map((t) => ({ jtbd_id: t.jtbd_id, title: t.title })),
+      })
+      // The task is already marked done, and that is true regardless of what
+      // happens next — not worth failing the whole action over, whether the
+      // model call itself failed or the insert afterward did. But neither
+      // failure may vanish silently forever, so both go to the server logs
+      // (same pattern as app/api/brief/[jtbdId]/route.ts).
+      if (suggested.ok) {
+        const insertErr = await insertSuggestions(
+          supabase,
+          projectId,
+          suggested.tasks,
+          nextSortOrder(current.tasks),
+        )
+        if (insertErr) {
+          console.error('completeTask: suggestion insert failed', insertErr)
+        }
+      } else {
+        console.error('completeTask: suggestTasks call failed', { projectId })
+      }
+    }
+  } catch {
+    return { error: 'Something went wrong. Try again.' }
+  }
+
+  revalidatePath(`/projects/${projectId}`, 'layout')
+  return { ok: 'Marked done.' }
+}
+
+export async function addTask(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const values = submittedValues(formData)
+  const projectId = String(formData.get('project_id') ?? '').trim()
+  const title = String(formData.get('title') ?? '').trim()
+  if (!projectId) return { error: 'Missing project. Reload the page.', values }
+  if (!title) {
+    return { error: 'Some fields need attention.', fieldErrors: { title: 'Give the task a name.' }, values }
+  }
+
+  try {
+    const supabase = await createServerClient()
+    const current = await getProjectWithTasks(supabase, projectId)
+    if (!current) return { error: 'That project is no longer there.', values }
+
+    const { error } = await supabase.from('project_tasks').insert({
+      project_id: projectId,
+      title,
+      source: 'user' as const,
+      sort_order: nextSortOrder(current.tasks),
+    })
+    if (error) return { error: 'Could not add that task. Try again.', values }
+  } catch {
+    return { error: 'Something went wrong. Try again.', values }
+  }
+
+  revalidatePath(`/projects/${projectId}`, 'layout')
+  return { ok: 'Added.' }
+}
+
+export async function resuggest(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const projectId = String(formData.get('project_id') ?? '').trim()
+  if (!projectId) return { error: 'Missing project. Reload the page.' }
+
+  let added = 0
+  try {
+    const supabase = await createServerClient()
+    const ctx = await loadOrg(supabase)
+    if (!ctx) return EXPIRED
+
+    const current = await getProjectWithTasks(supabase, projectId)
+    if (!current) return { error: 'That project is no longer there.' }
+
+    const suggested = await suggestTasks({
+      supabase,
+      org: ctx.org,
+      goal: current.project.goal,
+      existingTasks: current.tasks.map((t) => ({ jtbd_id: t.jtbd_id, title: t.title })),
+    })
+    // Distinguish "the model was reached and had nothing to add" from "the
+    // call never succeeded" — a 429, a timeout, a truncated or unparseable
+    // response. Reporting the latter as calm success leaves a founder with
+    // no reason to retry during an outage.
+    if (!suggested.ok) return { error: 'Could not reach the model. Try again.' }
+
+    const insertErr = await insertSuggestions(
+      supabase,
+      projectId,
+      suggested.tasks,
+      nextSortOrder(current.tasks),
+    )
+    if (insertErr) return { error: 'Could not add the suggestions. Try again.' }
+    added = suggested.tasks.length
+  } catch {
+    return { error: 'Something went wrong. Try again.' }
+  }
+
+  revalidatePath(`/projects/${projectId}`, 'layout')
+  return {
+    ok: added ? `Added ${added} suggestion${added === 1 ? '' : 's'}.` : 'Nothing new to suggest right now.',
+  }
+}

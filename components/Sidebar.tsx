@@ -63,6 +63,21 @@ export function Sidebar({
 
       <div className="flex-1 overflow-y-auto pb-4">
         <GroupLabel>Work</GroupLabel>
+        <NavLink
+          href="/projects"
+          label="Projects"
+          count={nav.projects.length}
+          active={on('/projects')}
+        />
+        {nav.projects.map((p) => (
+          <NavLink
+            key={p.id}
+            href={`/projects/${p.id}`}
+            label={p.goal}
+            active={pathname === `/projects/${p.id}`}
+            indent
+          />
+        ))}
         <NavLink href="/chats" label="Chats" active={on('/chats')} />
         {nav.chats.map((c) => (
           <NavLink

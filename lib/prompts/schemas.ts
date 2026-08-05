@@ -68,3 +68,26 @@ export const briefJsonSchema = {
     },
   },
 } as const
+
+/** Structured output for project suggestions. Every object carries
+ *  `additionalProperties: false`; `minItems`/`minLength` are unsupported and
+ *  must not appear. */
+export const projectSuggestJsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    tasks: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          jtbd_id: { type: 'string' },
+          rationale: { type: 'string' },
+        },
+        required: ['jtbd_id', 'rationale'],
+      },
+    },
+  },
+  required: ['tasks'],
+} as const

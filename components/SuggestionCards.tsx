@@ -38,15 +38,22 @@ export function SuggestionCards({ titleBySlug }: { titleBySlug: Record<string, s
       </h2>
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         {items.map((s) => (
-          <Link
+          <div
             key={s.jtbd_slug}
-            href={`/library/${s.jtbd_slug}`}
             className="rounded-lg border-2 p-4 transition hover:shadow-md"
             style={{ borderColor: 'var(--navy)', background: 'var(--surface)' }}
           >
-            <div className="font-semibold">{titleBySlug[s.jtbd_slug] ?? s.jtbd_slug}</div>
-            <p className="mt-1 text-sm text-[var(--ink-muted)]">{s.reason}</p>
-          </Link>
+            <Link href={`/library/${s.jtbd_slug}`}>
+              <div className="font-semibold">{titleBySlug[s.jtbd_slug] ?? s.jtbd_slug}</div>
+              <p className="mt-1 text-sm text-[var(--ink-muted)]">{s.reason}</p>
+            </Link>
+            <Link
+              href={`/projects/new?goal=${encodeURIComponent(`${titleBySlug[s.jtbd_slug] ?? s.jtbd_slug}: ${s.reason}`)}`}
+              className="mt-2 inline-block text-sm underline"
+            >
+              Start a project →
+            </Link>
+          </div>
         ))}
       </div>
     </section>

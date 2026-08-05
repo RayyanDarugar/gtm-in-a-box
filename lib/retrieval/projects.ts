@@ -1,0 +1,86 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Project, ProjectTaskView } from '@/lib/projects/types'
+
+export type ProjectWithTasks = { project: Project; tasks: ProjectTaskView[] }
+
+/** One past the highest existing order, never lower than 0. Using the count
+ *  instead would collide whenever a task has been deleted. */
+export function nextSortOrder(tasks: { sort_order: number }[]): number {
+  return tasks.reduce((max, t) => Math.max(max, t.sort_order + 1), 0)
+}
+
+const TASK_SELECT = `
+  id, project_id, title, jtbd_id, rationale, status, source,
+  sort_order, completed_at, created_at,
+  jtbd ( slug )
+`
+
+function mapTask(row: Record<string, unknown>): ProjectTaskView {
+  const jtbd = row.jtbd as { slug?: string } | null
+  return {
+    id: row.id as string,
+    project_id: row.project_id as string,
+    title: row.title as string,
+    jtbd_id: (row.jtbd_id as string | null) ?? null,
+    rationale: (row.rationale as string | null) ?? null,
+    status: row.status as ProjectTaskView['status'],
+    source: row.source as ProjectTaskView['source'],
+    sort_order: row.sort_order as number,
+    completed_at: (row.completed_at as string | null) ?? null,
+    created_at: row.created_at as string,
+    jtbd_slug: jtbd?.slug ?? null,
+  }
+}
+
+/** All projects for this org, active first. RLS scopes them. Throws. */
+export async function getProjects(db: SupabaseClient): Promise<ProjectWithTasks[]> {
+  const { data: projects, error } = await db
+    .from('projects')
+    .select('*')
+    .order('created_at', { ascending: false })
+  if (error) throw new Error(`getProjects: ${error.message}`)
+  if (!projects?.length) return []
+
+  const { data: tasks, error: tErr } = await db
+    .from('project_tasks')
+    .select(TASK_SELECT)
+    .in('project_id', projects.map((p) => p.id as string))
+    .order('sort_order')
+  if (tErr) throw new Error(`getProjects: ${tErr.message}`)
+
+  const byProject = new Map<string, ProjectTaskView[]>()
+  for (const row of tasks ?? []) {
+    const t = mapTask(row as Record<string, unknown>)
+    byProject.set(t.project_id, [...(byProject.get(t.project_id) ?? []), t])
+  }
+
+  return (projects as unknown as Project[]).map((project) => ({
+    project,
+    tasks: byProject.get(project.id) ?? [],
+  }))
+}
+
+/** One project and its tasks, or null when the id does not resolve under RLS —
+ *  another org's project is indistinguishable from one that does not exist,
+ *  which is the correct thing to leak. Throws on a query error. */
+export async function getProjectWithTasks(
+  db: SupabaseClient,
+  id: string,
+): Promise<ProjectWithTasks | null> {
+  const { data: project, error } = await db
+    .from('projects').select('*').eq('id', id).maybeSingle()
+  if (error) throw new Error(`getProjectWithTasks: ${error.message}`)
+  if (!project) return null
+
+  const { data: tasks, error: tErr } = await db
+    .from('project_tasks')
+    .select(TASK_SELECT)
+    .eq('project_id', id)
+    .order('sort_order')
+  if (tErr) throw new Error(`getProjectWithTasks: ${tErr.message}`)
+
+  return {
+    project: project as unknown as Project,
+    tasks: (tasks ?? []).map((r) => mapTask(r as Record<string, unknown>)),
+  }
+}
