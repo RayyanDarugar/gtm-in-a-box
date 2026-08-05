@@ -4,6 +4,7 @@ import { useActionState } from 'react'
 import { submitPlaybook, type ActionState } from '@/app/contribute/actions'
 import { CONFIDENCE_ORDER, CONFIDENCE_TOKENS } from '@/lib/brand'
 import { MOTIONS } from '@/lib/types'
+import { checkedValues, defaultValueOf } from '@/lib/form-values'
 
 export const CONTROL = 'rounded border border-[var(--border)] bg-[var(--surface)] p-2'
 
@@ -47,20 +48,6 @@ export function SuccessBanner({ message }: { message: string }) {
   )
 }
 
-/**
- * Read one echoed-back value off the action state.
- *
- * React 19 calls `requestFormReset` on every form-action submission, so an
- * input with no `defaultValue` is blank once a failed action re-renders. The
- * contribute actions return the raw submission on every failure path, and the
- * reset restores to these defaults — which is what keeps a 600-word story on
- * screen when one other field is wrong.
- */
-export function defaultValueOf(values: ActionState['values'], name: string): string {
-  const v = values?.[name]
-  return typeof v === 'string' ? v : ''
-}
-
 export function PlaybookForm({
   categories,
 }: {
@@ -69,8 +56,7 @@ export function PlaybookForm({
   const [state, action, pending] = useActionState<ActionState, FormData>(submitPlaybook, {})
   const fe = state.fieldErrors ?? {}
   const dv = (name: string) => defaultValueOf(state.values, name)
-  // One checked box arrives as a string, several as an array, none as undefined.
-  const checkedMotions = new Set([state.values?.motions ?? []].flat())
+  const checkedMotions = checkedValues(state.values, 'motions')
 
   if (state.ok) return <SuccessBanner message={state.ok} />
 

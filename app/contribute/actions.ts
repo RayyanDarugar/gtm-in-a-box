@@ -5,6 +5,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { normalizeName } from '@/lib/import/normalize'
 import { parsePlaybookForm, preparePlaybook } from '@/lib/contribute/playbook-form'
 import { parseCategoryForm, prepareProposal } from '@/lib/contribute/category-form'
+import { submittedValues, type FormValues } from '@/lib/form-values'
 
 export type ActionState = {
   error?: string
@@ -12,31 +13,7 @@ export type ActionState = {
   ok?: string
   /** The raw submission, echoed back so a failed action can re-populate the
    *  form. Never set on the success path — see `submittedValues`. */
-  values?: Record<string, string | string[]>
-}
-
-/**
- * React 19 calls `requestFormReset` on every `<form action={fn}>` submission,
- * before the action runs, and honours it whatever the action returns. An input
- * with no `defaultValue` therefore comes back empty on failure — someone who
- * writes a 600-word story and mistypes one field loses all of it. Echoing the
- * submission back lets the form components set it as their defaults, which is
- * what the reset restores to.
- *
- * Must be included on EVERY failure return and on NO success return, or a
- * fresh form would be pre-filled with the previous contribution.
- */
-function submittedValues(formData: FormData): Record<string, string | string[]> {
-  const values: Record<string, string | string[]> = {}
-  for (const [key, raw] of formData.entries()) {
-    // Skip React's internal action-id fields and any uploaded file.
-    if (key.startsWith('$') || typeof raw !== 'string') continue
-    const existing = values[key]
-    if (existing === undefined) values[key] = raw
-    else if (Array.isArray(existing)) existing.push(raw)
-    else values[key] = [existing, raw]
-  }
-  return values
+  values?: FormValues
 }
 
 /**

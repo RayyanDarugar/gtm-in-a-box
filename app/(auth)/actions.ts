@@ -5,18 +5,23 @@ import { createServerClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { generateInviteCode } from '@/lib/invite-code'
 import { slugify } from '@/lib/import/normalize'
+import { submittedValues, type FormValues } from '@/lib/form-values'
 
-export async function signIn(_prevState: { error: string } | null, formData: FormData) {
+export type AuthState = { error: string; values?: FormValues } | null
+
+export async function signIn(_prevState: AuthState, formData: FormData): Promise<AuthState> {
   const supabase = await createServerClient()
   const { error } = await supabase.auth.signInWithPassword({
     email: String(formData.get('email')),
     password: String(formData.get('password')),
   })
-  if (error) return { error: error.message }
+  // The password is never echoed back — submittedValues drops it.
+  if (error) return { error: error.message, values: submittedValues(formData) }
   redirect('/dashboard')
 }
 
-export async function signUp(_prevState: { error: string } | null, formData: FormData) {
+export async function signUp(_prevState: AuthState, formData: FormData): Promise<AuthState> {
+  const values = submittedValues(formData)
   const email = String(formData.get('email'))
   const password = String(formData.get('password'))
   const fullName = String(formData.get('full_name') ?? '')
@@ -24,7 +29,7 @@ export async function signUp(_prevState: { error: string } | null, formData: For
   const inviteCode = String(formData.get('invite_code') ?? '').trim().toUpperCase()
 
   if (!companyName && !inviteCode) {
-    return { error: 'Enter a company name to create a workspace, or an invite code to join one.' }
+    return { error: 'Enter a company name to create a workspace, or an invite code to join one.', values }
   }
 
   // Bootstrap runs on the service client by necessity: RLS on orgs and
@@ -44,15 +49,15 @@ export async function signUp(_prevState: { error: string } | null, formData: For
       .select('id')
       .eq('invite_code', inviteCode)
       .maybeSingle()
-    if (findErr || !org) return { error: 'That invite code does not match a workspace.' }
+    if (findErr || !org) return { error: 'That invite code does not match a workspace.', values }
     inviteOrgId = org.id as string
   }
 
   const supabase = await createServerClient()
   const { data, error } = await supabase.auth.signUp({ email, password })
-  if (error) return { error: error.message }
+  if (error) return { error: error.message, values }
   const userId = data.user?.id
-  if (!userId) return { error: 'Sign-up did not return a user.' }
+  if (!userId) return { error: 'Sign-up did not return a user.', values }
 
   // Everything below this point must leave no partial state: if org
   // creation or the profile insert fails, delete the just-created auth
@@ -73,7 +78,7 @@ export async function signUp(_prevState: { error: string } | null, formData: For
       .single()
     if (createErr || !org) {
       await admin.auth.admin.deleteUser(userId)
-      return { error: createErr?.message ?? 'Could not create workspace.' }
+      return { error: 'Could not create your workspace. Try again.', values }
     }
     orgId = org.id as string
   }
@@ -83,7 +88,7 @@ export async function signUp(_prevState: { error: string } | null, formData: For
     .insert({ id: userId, org_id: orgId, email, full_name: fullName })
   if (profileErr) {
     await admin.auth.admin.deleteUser(userId)
-    return { error: profileErr.message }
+    return { error: 'Could not finish setting up your account. Try again.', values }
   }
 
   redirect(inviteCode ? '/dashboard' : '/onboarding')
