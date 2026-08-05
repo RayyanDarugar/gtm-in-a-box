@@ -9,9 +9,14 @@ import type {
 } from '@/lib/types'
 import { UNCATEGORIZED_SLUG } from '@/lib/import/seed'
 
+/** Only published categories are part of the product. Proposals are invisible
+ *  until the owner approves them — they must never reach the library grid,
+ *  the classification catalog, or a brief. */
+export const PUBLISHED_JTBD_FILTER = 'published'
+
 export const PLAYBOOK_SELECT = `
   *,
-  contributors ( id, name, normalized_name, email, bio ),
+  contributors ( id, name, email, bio ),
   assets ( id, playbook_id, url, label, kind ),
   playbook_motions ( motion_slug )
 `
@@ -47,6 +52,7 @@ export async function getJtbdList(db: SupabaseClient): Promise<JtbdSummary[]> {
     .from('jtbd')
     .select('*')
     .neq('slug', UNCATEGORIZED_SLUG)
+    .eq('status', PUBLISHED_JTBD_FILTER)
     .order('sort_order')
   if (error) throw new Error(`getJtbdList: ${error.message}`)
 
@@ -98,7 +104,12 @@ export async function getJtbdBySlug(
   slug: string,
 ): Promise<Jtbd | null> {
   if (slug === UNCATEGORIZED_SLUG) return null
-  const { data, error } = await db.from('jtbd').select('*').eq('slug', slug).maybeSingle()
+  const { data, error } = await db
+    .from('jtbd')
+    .select('*')
+    .eq('slug', slug)
+    .eq('status', PUBLISHED_JTBD_FILTER)
+    .maybeSingle()
   if (error) throw new Error(`getJtbdBySlug: ${error.message}`)
   return (data as Jtbd) ?? null
 }
@@ -115,4 +126,23 @@ export async function getPlaybooksForJtbd(
     .eq('status', 'published')
   if (error) throw new Error(`getPlaybooksForJtbd: ${error.message}`)
   return (data ?? []).map(mapPlaybookRow)
+}
+
+export interface JtbdProposal extends Jtbd {
+  status: string
+  proposed_by: string | null
+  /** Why the proposer thinks an existing category does not cover this. Owner-
+   *  facing only, and cleared on approval — never the public `guide_md`. */
+  proposal_rationale: string | null
+}
+
+/** Proposals only. Used by the owner-gated review screen. */
+export async function getProposals(db: SupabaseClient): Promise<JtbdProposal[]> {
+  const { data, error } = await db
+    .from('jtbd')
+    .select('*')
+    .eq('status', 'proposed')
+    .order('title')
+  if (error) throw new Error(`getProposals: ${error.message}`)
+  return (data ?? []) as JtbdProposal[]
 }

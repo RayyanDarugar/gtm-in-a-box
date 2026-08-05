@@ -115,7 +115,13 @@ export async function importPlaybooks(
   db: SupabaseClient,
   raws: RawPlaybook[],
 ): Promise<{ inserted: number; updated: number; needsReview: number; deleted: number }> {
-  const { data: jtbdRows, error: jErr } = await db.from('jtbd').select('id, slug')
+  // Published only: a proposed category must never collect sheet playbooks —
+  // they would be filed under a row the library, chat, and briefs all filter
+  // out, and disappear with no error anywhere.
+  const { data: jtbdRows, error: jErr } = await db
+    .from('jtbd')
+    .select('id, slug')
+    .eq('status', 'published')
   if (jErr) throw new Error(`load jtbd: ${jErr.message}`)
   const jtbdBySlug = new Map<string, string>(
     (jtbdRows ?? []).map((r) => [r.slug as string, r.id as string]),

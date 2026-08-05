@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mapPlaybookRow, PLAYBOOK_SELECT } from '@/lib/retrieval/jtbd'
+import { mapPlaybookRow, PLAYBOOK_SELECT, PUBLISHED_JTBD_FILTER } from '@/lib/retrieval/jtbd'
 
 describe('PLAYBOOK_SELECT', () => {
   it('joins contributor, assets, and motions', () => {
@@ -73,5 +73,11 @@ describe('mapPlaybookRow', () => {
     const reversed = { ...row, assets: [...assets].reverse() }
     expect(mapPlaybookRow(shuffled).assets.map((a) => a.id)).toEqual(['a1', 'a2', 'a3'])
     expect(mapPlaybookRow(reversed).assets.map((a) => a.id)).toEqual(['a1', 'a2', 'a3'])
+  })
+})
+
+describe('proposal exclusion', () => {
+  it('exposes the published-status filter value used by every read path', () => {
+    expect(PUBLISHED_JTBD_FILTER).toBe('published')
   })
 })

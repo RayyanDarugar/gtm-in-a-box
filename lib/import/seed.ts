@@ -30,6 +30,11 @@ export interface JtbdSeedRow {
   so_that: string
   stage_group: string
   sort_order: number
+  /** Always 'published'. The sheet is the published taxonomy, and the upsert
+   *  conflicts on slug: without this, a sheet category whose slug matches a
+   *  pending proposal would update that row and leave it `proposed`, filing
+   *  every sheet playbook for it under a category the library cannot see. */
+  status: 'published'
 }
 
 export interface CompanySeedRow {
@@ -63,6 +68,7 @@ export function buildJtbdRows(raw: RawJtbd[]): JtbdSeedRow[] {
     so_that: r.so_that,
     stage_group: STAGE_GROUPS[r.title] ?? 'Foundation',
     sort_order: r.sort_order,
+    status: 'published',
   }))
 
   rows.push({
@@ -71,6 +77,7 @@ export function buildJtbdRows(raw: RawJtbd[]): JtbdSeedRow[] {
     so_that: 'Rows whose category was left as "Other" in the source sheet.',
     stage_group: 'Admin',
     sort_order: 999,
+    status: 'published',
   })
 
   return rows

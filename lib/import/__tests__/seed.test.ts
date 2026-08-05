@@ -30,6 +30,16 @@ describe('buildJtbdRows', () => {
     expect(rows[0].sort_order).toBe(1)
     expect(rows[1].sort_order).toBe(15)
   })
+
+  // The upsert conflicts on slug. Without an explicit status, a sheet category
+  // whose slug matches a pending proposal would update that row and leave it
+  // 'proposed' — filing every sheet playbook for it under a category the
+  // library, chat, and briefs all filter out, with no error anywhere.
+  it('marks every row published, including the uncategorized bucket', () => {
+    const rows = buildJtbdRows(RAW_JTBD)
+    expect(rows.length).toBeGreaterThan(RAW_JTBD.length)
+    for (const row of rows) expect(row.status).toBe('published')
+  })
 })
 
 describe('buildCompanyRows', () => {

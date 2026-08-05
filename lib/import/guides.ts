@@ -25,10 +25,13 @@ export async function applyGuides(
 ): Promise<number> {
   let applied = 0
   for (const [slug, md] of guides) {
+    // Published only: writing a guide into a pending proposal would put sheet
+    // content on a row the owner has not approved yet.
     const { error, count } = await db
       .from('jtbd')
       .update({ guide_md: md }, { count: 'exact' })
       .eq('slug', slug)
+      .eq('status', 'published')
     if (error) throw new Error(`apply guide ${slug}: ${error.message}`)
     if (count) applied += count
   }
