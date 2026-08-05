@@ -11,17 +11,9 @@ import {
   type SuggestedTask,
 } from '@/lib/prompts/project-suggest'
 import { getAnthropicClient, projectSuggestRequestParams } from '@/lib/anthropic'
-import { submittedValues, type FormValues } from '@/lib/form-values'
+import { submittedValues } from '@/lib/form-values'
 import type { Org } from '@/lib/types'
-
-export type ActionState = {
-  error?: string
-  fieldErrors?: Record<string, string>
-  ok?: string
-  /** Echoed on every failure path so a typed goal survives an error. Never on
-   *  success — see lib/form-values.ts. */
-  values?: FormValues
-}
+import type { ActionState } from '@/app/(app)/contribute/actions'
 
 const EXPIRED: ActionState = { error: 'Your session expired. Sign in and try again.' }
 
@@ -55,9 +47,9 @@ async function suggestTasks(args: {
       existingTasks: args.existingTasks,
     })
 
-    const res = await getAnthropicClient().messages.create(
-      projectSuggestRequestParams({ system, messages }),
-    )
+    const res = await getAnthropicClient()
+      .messages.stream(projectSuggestRequestParams({ system, messages }))
+      .finalMessage()
 
     const block = res.content.find((b) => b.type === 'text')
     if (!block || block.type !== 'text') return []
@@ -71,6 +63,32 @@ async function suggestTasks(args: {
   } catch {
     return []
   }
+}
+
+/**
+ * Insert suggested tasks starting at `baseSortOrder`, preserving the model's
+ * order. Returns the insert error's message, or `null` on success — including
+ * when there is nothing to insert. Shared by every call site so the row
+ * shape (and its error handling) cannot drift between them.
+ */
+async function insertSuggestions(
+  supabase: Awaited<ReturnType<typeof createServerClient>>,
+  projectId: string,
+  suggested: SuggestedTask[],
+  baseSortOrder: number,
+): Promise<string | null> {
+  if (!suggested.length) return null
+  const { error } = await supabase.from('project_tasks').insert(
+    suggested.map((s, i) => ({
+      project_id: projectId,
+      title: s.title,
+      jtbd_id: s.jtbd_id,
+      rationale: s.rationale,
+      source: 'suggested' as const,
+      sort_order: baseSortOrder + i,
+    })),
+  )
+  return error ? error.message : null
 }
 
 async function loadOrg(supabase: Awaited<ReturnType<typeof createServerClient>>) {
@@ -117,21 +135,9 @@ export async function createProject(
     projectId = created.id as string
 
     const suggested = await suggestTasks({ supabase, org: ctx.org, goal, existingTasks: [] })
-    if (suggested.length) {
-      const { error: tErr } = await supabase.from('project_tasks').insert(
-        suggested.map((s, i) => ({
-          project_id: projectId,
-          title: s.title,
-          jtbd_id: s.jtbd_id,
-          rationale: s.rationale,
-          source: 'suggested' as const,
-          sort_order: i,
-        })),
-      )
-      // The project is real either way, so a failed task insert is not worth
-      // discarding the founder's goal over — they land on an empty board.
-      if (tErr) projectId = created.id as string
-    }
+    // The project is real either way, so a failed task insert is not worth
+    // discarding the founder's goal over — they land on an empty board.
+    await insertSuggestions(supabase, projectId, suggested, 0)
   } catch {
     return { error: 'Something went wrong creating your project. Try again.', values }
   }
@@ -173,18 +179,19 @@ export async function completeTask(
         goal: current.project.goal,
         existingTasks: current.tasks.map((t) => ({ jtbd_id: t.jtbd_id, title: t.title })),
       })
-      if (suggested.length) {
-        const base = nextSortOrder(current.tasks)
-        await supabase.from('project_tasks').insert(
-          suggested.map((s, i) => ({
-            project_id: projectId,
-            title: s.title,
-            jtbd_id: s.jtbd_id,
-            rationale: s.rationale,
-            source: 'suggested' as const,
-            sort_order: base + i,
-          })),
-        )
+      const insertErr = await insertSuggestions(
+        supabase,
+        projectId,
+        suggested,
+        nextSortOrder(current.tasks),
+      )
+      if (insertErr) {
+        // The task is already marked done, and that is true regardless of
+        // what happens next — not worth failing the whole action over. But a
+        // persistent RLS or constraint failure must not vanish silently
+        // forever, so it goes to the server logs (same pattern as
+        // app/api/brief/[jtbdId]/route.ts).
+        console.error('completeTask: suggestion insert failed', insertErr)
       }
     }
   } catch {
@@ -243,21 +250,14 @@ export async function resuggest(_prev: ActionState, formData: FormData): Promise
       goal: current.project.goal,
       existingTasks: current.tasks.map((t) => ({ jtbd_id: t.jtbd_id, title: t.title })),
     })
-    if (suggested.length) {
-      const base = nextSortOrder(current.tasks)
-      const { error } = await supabase.from('project_tasks').insert(
-        suggested.map((s, i) => ({
-          project_id: projectId,
-          title: s.title,
-          jtbd_id: s.jtbd_id,
-          rationale: s.rationale,
-          source: 'suggested' as const,
-          sort_order: base + i,
-        })),
-      )
-      if (error) return { error: 'Could not add the suggestions. Try again.' }
-      added = suggested.length
-    }
+    const insertErr = await insertSuggestions(
+      supabase,
+      projectId,
+      suggested,
+      nextSortOrder(current.tasks),
+    )
+    if (insertErr) return { error: 'Could not add the suggestions. Try again.' }
+    added = suggested.length
   } catch {
     return { error: 'Something went wrong. Try again.' }
   }
