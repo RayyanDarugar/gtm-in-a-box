@@ -5,8 +5,8 @@ import {
   approveProposal,
   mergeProposal,
   rejectProposal,
-} from '@/app/admin/proposals/actions'
-import type { ActionState } from '@/app/contribute/actions'
+} from '@/app/(app)/admin/proposals/actions'
+import type { ActionState } from '@/app/(app)/contribute/actions'
 import { Field } from '@/components/PlaybookForm'
 
 export interface ProposalView {

@@ -1,9 +1,6 @@
-import Link from 'next/link'
-import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
 import { getJtbdList, type JtbdSummary } from '@/lib/retrieval/jtbd'
 import { getPlaybookSearchIndex, type PlaybookSearchRow } from '@/lib/retrieval/search'
-import { isAdmin } from '@/lib/contribute/admin'
 import { LibrarySearch } from '@/components/LibrarySearch'
 import { ChatPane } from '@/components/ChatPane'
 import { SuggestionCards } from '@/components/SuggestionCards'
@@ -11,15 +8,11 @@ import { SuggestionCards } from '@/components/SuggestionCards'
 export default async function DashboardPage() {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/sign-in')
 
+  // The layout has already confirmed the session; this is a data read for
+  // suggestions, not a gate.
   const { data: profile } = await supabase
-    .from('profiles').select('org_id, email').eq('id', user.id).maybeSingle()
-  if (!profile) redirect('/sign-in')
-
-  // Link only, not a gate — /admin/proposals enforces this itself, on the page
-  // and again in every action.
-  const showsAdminLink = isAdmin(profile.email as string)
+    .from('profiles').select('org_id').eq('id', user?.id ?? '').maybeSingle()
 
   let jtbds: JtbdSummary[]
   let playbookIndex: PlaybookSearchRow[]
@@ -43,26 +36,11 @@ export default async function DashboardPage() {
 
   return (
     <main className="mx-auto max-w-[1600px] p-6">
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-5xl font-semibold">Your GTM library</h1>
-          <p className="mt-2 text-[var(--ink-muted)]">
-            Fifteen jobs, backed by what the hive has actually run.
-          </p>
-        </div>
-        <div className="flex items-center gap-4">
-          <Link href="/contribute" className="text-sm underline">
-            Contribute a playbook →
-          </Link>
-          <Link href="/hive" className="text-sm underline">
-            Who to talk to →
-          </Link>
-          {showsAdminLink && (
-            <Link href="/admin/proposals" className="text-sm underline">
-              Review proposals →
-            </Link>
-          )}
-        </div>
+      <header className="mb-8">
+        <h1 className="text-5xl font-semibold">Your GTM library</h1>
+        <p className="mt-2 text-[var(--ink-muted)]">
+          Fifteen jobs, backed by what the hive has actually run.
+        </p>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-3">

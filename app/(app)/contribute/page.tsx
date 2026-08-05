@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
 import { getJtbdList, type JtbdSummary } from '@/lib/retrieval/jtbd'
 import { PlaybookForm } from '@/components/PlaybookForm'
@@ -8,11 +7,10 @@ import { CategoryProposalForm } from '@/components/CategoryProposalForm'
 export default async function ContributePage() {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/sign-in')
 
+  // The layout has already confirmed the session; this is a data read, not a gate.
   const { data: profile } = await supabase
-    .from('profiles').select('org_id').eq('id', user.id).maybeSingle()
-  if (!profile) redirect('/sign-in')
+    .from('profiles').select('org_id').eq('id', user?.id ?? '').maybeSingle()
 
   // getJtbdList throws on any query error. An unwrapped call here would
   // surface as an unhandled HTML 500 — render a readable failure instead.

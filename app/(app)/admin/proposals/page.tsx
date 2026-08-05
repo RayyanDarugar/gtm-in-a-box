@@ -1,5 +1,3 @@
-import Link from 'next/link'
-import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { isAdmin } from '@/lib/contribute/admin'
@@ -13,17 +11,12 @@ import {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <main className="mx-auto max-w-3xl p-8">
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-5xl font-semibold">Category proposals</h1>
-          <p className="mt-3 text-[var(--ink-muted)]">
-            Categories founders asked for. Nothing here is visible in the library until
-            you approve it.
-          </p>
-        </div>
-        <Link href="/dashboard" className="text-sm underline">
-          ← Back to the library
-        </Link>
+      <header className="mb-8">
+        <h1 className="text-5xl font-semibold">Category proposals</h1>
+        <p className="mt-3 text-[var(--ink-muted)]">
+          Categories founders asked for. Nothing here is visible in the library until
+          you approve it.
+        </p>
       </header>
       {children}
     </main>
@@ -33,16 +26,14 @@ function Shell({ children }: { children: React.ReactNode }) {
 export default async function AdminProposalsPage() {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/sign-in')
 
   const { data: profile } = await supabase
-    .from('profiles').select('email').eq('id', user.id).maybeSingle()
-  if (!profile) redirect('/sign-in')
+    .from('profiles').select('email').eq('id', user?.id ?? '').maybeSingle()
 
   // Deliberately a rendered message, not a redirect: a silent bounce to
   // /dashboard makes a misconfigured ADMIN_EMAILS look like a broken link
   // rather than a permissions state. The real enforcement is in the actions.
-  if (!isAdmin(profile.email as string)) {
+  if (!isAdmin(profile?.email as string | undefined)) {
     return (
       <Shell>
         <p className="text-[var(--ink-muted)]">This page is for the workspace owner.</p>

@@ -5,7 +5,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { isAdmin } from '@/lib/contribute/admin'
 import { PUBLISHED_JTBD_FILTER } from '@/lib/retrieval/jtbd'
-import type { ActionState } from '@/app/contribute/actions'
+import type { ActionState } from '@/app/(app)/contribute/actions'
 
 /** The only status a review action may ever touch. Approving retags a row to
  *  `published`; rejecting and merging delete it. Both are scoped to this

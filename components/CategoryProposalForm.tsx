@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState } from 'react'
-import { proposeCategory, type ActionState } from '@/app/contribute/actions'
+import { proposeCategory, type ActionState } from '@/app/(app)/contribute/actions'
 import { Area, CONTROL, Field, SuccessBanner } from '@/components/PlaybookForm'
 import { defaultValueOf } from '@/lib/form-values'
 import { STAGE_GROUP_OPTIONS } from '@/lib/contribute/category-form'

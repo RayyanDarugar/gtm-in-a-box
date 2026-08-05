@@ -12,9 +12,6 @@ export default async function HivePage() {
   } catch {
     return (
       <main className="mx-auto max-w-4xl p-8">
-        <Link href="/dashboard" className="font-[family-name:var(--font-space-mono)] text-xs underline">
-          ← Library
-        </Link>
         <p className="mt-8 text-[var(--ink-muted)]">Could not load the directory right now.</p>
       </main>
     )
@@ -27,11 +24,7 @@ export default async function HivePage() {
 
   return (
     <main className="mx-auto max-w-4xl p-8">
-      <Link href="/dashboard" className="font-[family-name:var(--font-space-mono)] text-xs underline">
-        ← Library
-      </Link>
-
-      <header className="mt-4 mb-8">
+      <header className="mb-8">
         <h1 className="text-5xl font-semibold">Who to talk to</h1>
         <p className="mt-3 text-[var(--ink-muted)]">
           People in the hive who have actually run these jobs. Ask them.
