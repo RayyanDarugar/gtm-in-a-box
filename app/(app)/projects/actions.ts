@@ -7,8 +7,9 @@ import { getJtbdList } from '@/lib/retrieval/jtbd'
 import { getProjectWithTasks, nextSortOrder } from '@/lib/retrieval/projects'
 import {
   buildProjectSuggestRequest,
-  validateSuggestions,
+  parseSuggestResponse,
   type SuggestedTask,
+  type SuggestResult,
 } from '@/lib/prompts/project-suggest'
 import { getAnthropicClient, projectSuggestRequestParams } from '@/lib/anthropic'
 import { submittedValues } from '@/lib/form-values'
@@ -21,18 +22,21 @@ const EXPIRED: ActionState = { error: 'Your session expired. Sign in and try aga
  * Ask the model which jobs serve this goal, and return storable tasks.
  *
  * Never throws — a failed suggestion must not lose a project the founder just
- * created. An empty list is a valid outcome: the project exists and they can
- * add their own tasks or re-suggest.
+ * created. Returns a discriminated `SuggestResult` rather than a bare array
+ * so callers can tell "the model had nothing to add" (`ok: true, tasks: []`)
+ * apart from "the call never succeeded" (`ok: false`) — a 429, a timeout, a
+ * response truncated at `max_tokens`, or unparseable JSON all land on
+ * `ok: false`. Callers decide what to tell the founder and whether to log.
  */
 async function suggestTasks(args: {
   supabase: Awaited<ReturnType<typeof createServerClient>>
   org: Org
   goal: string
   existingTasks: { jtbd_id: string | null; title: string }[]
-}): Promise<SuggestedTask[]> {
+}): Promise<SuggestResult> {
   try {
     const jtbds = await getJtbdList(args.supabase)
-    if (!jtbds.length) return []
+    if (!jtbds.length) return { ok: true, tasks: [] }
 
     // The allowlist: only ids we actually injected can come back.
     const allowed = new Map(jtbds.map((j) => [j.id, j.title]))
@@ -52,16 +56,10 @@ async function suggestTasks(args: {
       .finalMessage()
 
     const block = res.content.find((b) => b.type === 'text')
-    if (!block || block.type !== 'text') return []
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(block.text)
-    } catch {
-      return []
-    }
-    return validateSuggestions(parsed, allowed, exclude)
+    const text = block && block.type === 'text' ? block.text : undefined
+    return parseSuggestResponse(text, allowed, exclude)
   } catch {
-    return []
+    return { ok: false }
   }
 }
 
@@ -135,9 +133,17 @@ export async function createProject(
     projectId = created.id as string
 
     const suggested = await suggestTasks({ supabase, org: ctx.org, goal, existingTasks: [] })
-    // The project is real either way, so a failed task insert is not worth
-    // discarding the founder's goal over — they land on an empty board.
-    await insertSuggestions(supabase, projectId, suggested, 0)
+    if (suggested.ok) {
+      // The project is real either way, so a failed task insert is not worth
+      // discarding the founder's goal over — they land on an empty board.
+      await insertSuggestions(supabase, projectId, suggested.tasks, 0)
+    } else {
+      // Same reasoning applies to a failed model call: the founder still
+      // gets a real project, just with an empty board. But a persistent
+      // outage must not vanish silently — it goes to the server logs (same
+      // pattern as the insert-failure logging in completeTask/resuggest).
+      console.error('createProject: suggestTasks call failed', { projectId })
+    }
   } catch {
     return { error: 'Something went wrong creating your project. Try again.', values }
   }
@@ -179,19 +185,23 @@ export async function completeTask(
         goal: current.project.goal,
         existingTasks: current.tasks.map((t) => ({ jtbd_id: t.jtbd_id, title: t.title })),
       })
-      const insertErr = await insertSuggestions(
-        supabase,
-        projectId,
-        suggested,
-        nextSortOrder(current.tasks),
-      )
-      if (insertErr) {
-        // The task is already marked done, and that is true regardless of
-        // what happens next — not worth failing the whole action over. But a
-        // persistent RLS or constraint failure must not vanish silently
-        // forever, so it goes to the server logs (same pattern as
-        // app/api/brief/[jtbdId]/route.ts).
-        console.error('completeTask: suggestion insert failed', insertErr)
+      // The task is already marked done, and that is true regardless of what
+      // happens next — not worth failing the whole action over, whether the
+      // model call itself failed or the insert afterward did. But neither
+      // failure may vanish silently forever, so both go to the server logs
+      // (same pattern as app/api/brief/[jtbdId]/route.ts).
+      if (suggested.ok) {
+        const insertErr = await insertSuggestions(
+          supabase,
+          projectId,
+          suggested.tasks,
+          nextSortOrder(current.tasks),
+        )
+        if (insertErr) {
+          console.error('completeTask: suggestion insert failed', insertErr)
+        }
+      } else {
+        console.error('completeTask: suggestTasks call failed', { projectId })
       }
     }
   } catch {
@@ -250,14 +260,20 @@ export async function resuggest(_prev: ActionState, formData: FormData): Promise
       goal: current.project.goal,
       existingTasks: current.tasks.map((t) => ({ jtbd_id: t.jtbd_id, title: t.title })),
     })
+    // Distinguish "the model was reached and had nothing to add" from "the
+    // call never succeeded" — a 429, a timeout, a truncated or unparseable
+    // response. Reporting the latter as calm success leaves a founder with
+    // no reason to retry during an outage.
+    if (!suggested.ok) return { error: 'Could not reach the model. Try again.' }
+
     const insertErr = await insertSuggestions(
       supabase,
       projectId,
-      suggested,
+      suggested.tasks,
       nextSortOrder(current.tasks),
     )
     if (insertErr) return { error: 'Could not add the suggestions. Try again.' }
-    added = suggested.length
+    added = suggested.tasks.length
   } catch {
     return { error: 'Something went wrong. Try again.' }
   }

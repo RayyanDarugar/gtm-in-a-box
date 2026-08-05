@@ -91,6 +91,16 @@ export function buildProjectSuggestRequest(args: {
 export type SuggestedTask = { jtbd_id: string; title: string; rationale: string }
 
 /**
+ * Discriminates a call that reached the model from one that did not.
+ * `ok: true` with an empty `tasks` array means the model responded and
+ * genuinely had nothing to add. `ok: false` means the response cannot be
+ * trusted at all — a failed call, a truncated or missing text block, or
+ * unparseable JSON — and must not be reported to the founder as "nothing to
+ * suggest."
+ */
+export type SuggestResult = { ok: true; tasks: SuggestedTask[] } | { ok: false }
+
+/**
  * Ceiling on how many suggestions `validateSuggestions` will return. The system
  * prompt asks for three to six, but a prompt is not an enforcement mechanism — a
  * runaway response must not be able to dump dozens of tasks onto a founder's
@@ -141,4 +151,30 @@ export function validateSuggestions(
   }
 
   return out
+}
+
+/**
+ * Turn the model's raw text block into a discriminated result. Pure and
+ * synchronous — no network call — so this half of `suggestTasks` (see
+ * app/(app)/projects/actions.ts) can be exercised directly in tests even
+ * though the call itself cannot be.
+ *
+ * `text` is `undefined` when the response had no text block at all (for
+ * example a response that came back as pure tool-use, or was truncated
+ * before any text was emitted) — that counts as a failure, same as
+ * unparseable JSON.
+ */
+export function parseSuggestResponse(
+  text: string | undefined,
+  allowedIds: Map<string, string>,
+  excludeIds: Set<string>,
+): SuggestResult {
+  if (typeof text !== 'string') return { ok: false }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return { ok: false }
+  }
+  return { ok: true, tasks: validateSuggestions(parsed, allowedIds, excludeIds) }
 }

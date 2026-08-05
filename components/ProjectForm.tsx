@@ -26,7 +26,7 @@ export function ProjectForm() {
           name="goal"
           rows={3}
           required
-          defaultValue={dv('goal') || prefill}
+          defaultValue={state.values ? dv('goal') : prefill}
           className={CONTROL}
         />
       </Field>

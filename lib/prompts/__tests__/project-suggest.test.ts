@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildProjectSuggestRequest,
   MAX_SUGGESTED_TASKS,
+  parseSuggestResponse,
   serializeJobCatalog,
   validateSuggestions,
 } from '@/lib/prompts/project-suggest'
@@ -191,5 +192,57 @@ describe('validateSuggestions', () => {
     expect(out.map((t) => t.jtbd_id)).toEqual(
       Array.from({ length: MAX_SUGGESTED_TASKS }, (_, i) => `id-${i}`),
     )
+  })
+})
+
+describe('parseSuggestResponse', () => {
+  const allowed = new Map([
+    ['11111111-1111-1111-1111-111111111111', 'ICP definition'],
+    ['22222222-2222-2222-2222-222222222222', 'Positioning'],
+  ])
+
+  // The case this function exists for: a founder hitting "re-suggest" during
+  // a model outage must not be told "nothing new to suggest" — that reads as
+  // calm success. `ok: false` is how the caller tells the two apart.
+  it('reports failure, not an empty success, when the response has no text block', () => {
+    expect(parseSuggestResponse(undefined, allowed, new Set())).toEqual({ ok: false })
+  })
+
+  it('reports failure on unparseable JSON, e.g. a response truncated at max_tokens', () => {
+    const truncated = '{"tasks": [{"jtbd_id": "111111'
+    expect(parseSuggestResponse(truncated, allowed, new Set())).toEqual({ ok: false })
+  })
+
+  it('reports success with an empty list when the model genuinely has nothing to add', () => {
+    expect(parseSuggestResponse('{"tasks": []}', allowed, new Set())).toEqual({
+      ok: true,
+      tasks: [],
+    })
+  })
+
+  it('reports success and validates/filters tasks when the model returns real suggestions', () => {
+    const text = JSON.stringify({
+      tasks: [
+        { jtbd_id: '11111111-1111-1111-1111-111111111111', rationale: 'you have no ICP yet' },
+        { jtbd_id: '99999999-9999-9999-9999-999999999999', rationale: 'not in the catalog' },
+      ],
+    })
+    expect(parseSuggestResponse(text, allowed, new Set())).toEqual({
+      ok: true,
+      tasks: [
+        {
+          jtbd_id: '11111111-1111-1111-1111-111111111111',
+          title: 'ICP definition',
+          rationale: 'you have no ICP yet',
+        },
+      ],
+    })
+  })
+
+  it('reports success with an empty list when the JSON parses but is the wrong shape', () => {
+    expect(parseSuggestResponse('{"oops": true}', allowed, new Set())).toEqual({
+      ok: true,
+      tasks: [],
+    })
   })
 })
