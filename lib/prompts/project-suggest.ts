@@ -11,10 +11,22 @@ Rules:
 - For each job, give one plain sentence saying why it serves this goal for this company. Reference their actual situation, not generalities. Never restate the job's own description back.
 - Do not suggest a job that is already on the board.`
 
-/** The job catalog. Identical for every tenant — this is the cached block, so
- *  nothing company-specific may appear here. */
+/**
+ * The job catalog. Identical for every tenant — this is the cached block, so
+ * nothing company-specific may appear here.
+ *
+ * Sorted by `sort_order` then `id` rather than trusting input order: `jtbd.sort_order`
+ * has no unique constraint (`approveProposal` assigns `highest + 1` non-atomically), so
+ * two rows can tie and Postgres may then return them in a different order per query. An
+ * unsorted catalog would flip between requests, silently dropping the cache hit rate to
+ * zero — mirrors `sortPlaybooks`'s id tie-break in lib/prompts/brief.ts.
+ */
 export function serializeJobCatalog(jtbds: JtbdSummary[]): string {
-  const lines = jtbds.map((j) => {
+  const sorted = [...jtbds].sort((a, b) => {
+    const diff = a.sort_order - b.sort_order
+    return diff !== 0 ? diff : a.id.localeCompare(b.id)
+  })
+  const lines = sorted.map((j) => {
     const coverage =
       j.playbook_count === 0
         ? 'no playbooks yet'
@@ -79,6 +91,15 @@ export function buildProjectSuggestRequest(args: {
 export type SuggestedTask = { jtbd_id: string; title: string; rationale: string }
 
 /**
+ * Ceiling on how many suggestions `validateSuggestions` will return. The system
+ * prompt asks for three to six, but a prompt is not an enforcement mechanism — a
+ * runaway response must not be able to dump dozens of tasks onto a founder's
+ * board in one go. Chosen high enough that it never truncates a well-behaved
+ * response.
+ */
+export const MAX_SUGGESTED_TASKS = 8
+
+/**
  * Turn raw model output into storable tasks.
  *
  * `allowedIds` maps every job id that was actually injected to its title. An id
@@ -86,7 +107,8 @@ export type SuggestedTask = { jtbd_id: string; title: string; rationale: string 
  * the title is taken from our catalog rather than from the model, which is what
  * makes a stored task title trustworthy.
  *
- * Never throws: malformed output degrades to an empty list.
+ * Never throws: malformed output degrades to an empty list. Capped at
+ * `MAX_SUGGESTED_TASKS`, preserving the model's order.
  */
 export function validateSuggestions(
   raw: unknown,
@@ -101,6 +123,7 @@ export function validateSuggestions(
   const out: SuggestedTask[] = []
 
   for (const entry of tasks) {
+    if (out.length >= MAX_SUGGESTED_TASKS) break
     if (!entry || typeof entry !== 'object') continue
     const { jtbd_id, rationale } = entry as { jtbd_id?: unknown; rationale?: unknown }
     if (typeof jtbd_id !== 'string') continue

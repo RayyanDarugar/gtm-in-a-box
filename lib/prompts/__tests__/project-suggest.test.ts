@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildProjectSuggestRequest,
+  MAX_SUGGESTED_TASKS,
   serializeJobCatalog,
   validateSuggestions,
 } from '@/lib/prompts/project-suggest'
@@ -49,6 +50,16 @@ describe('serializeJobCatalog', () => {
     const text = serializeJobCatalog([jtbd({ playbook_count: 0 })])
     expect(text.toLowerCase()).toContain('no playbooks')
   })
+
+  // jtbd.sort_order has no unique constraint, so ties are possible and Postgres
+  // may return tied rows in a different order per query. Sorting by id as a
+  // tie-break keeps the catalog string — and therefore the cache prefix —
+  // stable regardless of the order the query happened to return.
+  it('produces the same catalog string regardless of input order', () => {
+    const a = jtbd({ id: 'aaaaaaaa-1111-1111-1111-111111111111', sort_order: 1 })
+    const b = jtbd({ id: 'bbbbbbbb-2222-2222-2222-222222222222', sort_order: 1 })
+    expect(serializeJobCatalog([a, b])).toBe(serializeJobCatalog([b, a]))
+  })
 })
 
 describe('buildProjectSuggestRequest', () => {
@@ -59,11 +70,16 @@ describe('buildProjectSuggestRequest', () => {
     existingTasks: [],
   }
 
-  it('puts the cache breakpoint on the job catalog and nothing earlier', () => {
+  it('puts the cache breakpoint on the job catalog and on no other block', () => {
     const { messages } = buildProjectSuggestRequest(base)
     const blocks = messages[0].content as { text: string; cache_control?: unknown }[]
     expect(blocks[0].cache_control).toBeDefined()
     expect(blocks[0].text).toContain('ICP definition')
+    // A second breakpoint on org/goal would burn a cache write per tenant and
+    // still pass every other test here, so this must be asserted explicitly.
+    for (const block of blocks.slice(1)) {
+      expect(block.cache_control).toBeUndefined()
+    }
   })
 
   // The catalog must be byte-identical across tenants or the cache never hits.
@@ -155,5 +171,25 @@ describe('validateSuggestions', () => {
     expect(validateSuggestions({}, allowed, new Set())).toEqual([])
     expect(validateSuggestions({ tasks: 'nope' }, allowed, new Set())).toEqual([])
     expect(validateSuggestions({ tasks: [{ rationale: 'no id' }] }, allowed, new Set())).toEqual([])
+  })
+
+  // A prompt asking for three to six is not an enforcement mechanism. A runaway
+  // response must not be able to dump an unbounded number of tasks onto the board.
+  it('truncates a longer list at MAX_SUGGESTED_TASKS, preserving order', () => {
+    const manyAllowed = new Map(
+      Array.from({ length: MAX_SUGGESTED_TASKS + 5 }, (_, i) => [
+        `id-${i}`,
+        `Job ${i}`,
+      ]),
+    )
+    const tasks = Array.from({ length: MAX_SUGGESTED_TASKS + 5 }, (_, i) => ({
+      jtbd_id: `id-${i}`,
+      rationale: `reason ${i}`,
+    }))
+    const out = validateSuggestions({ tasks }, manyAllowed, new Set())
+    expect(out).toHaveLength(MAX_SUGGESTED_TASKS)
+    expect(out.map((t) => t.jtbd_id)).toEqual(
+      Array.from({ length: MAX_SUGGESTED_TASKS }, (_, i) => `id-${i}`),
+    )
   })
 })
