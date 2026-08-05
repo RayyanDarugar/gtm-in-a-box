@@ -2,8 +2,9 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
 import { getJtbdList, type JtbdSummary } from '@/lib/retrieval/jtbd'
+import { getPlaybookSearchIndex, type PlaybookSearchRow } from '@/lib/retrieval/search'
 import { isAdmin } from '@/lib/contribute/admin'
-import { JtbdCard } from '@/components/JtbdCard'
+import { LibrarySearch } from '@/components/LibrarySearch'
 import { ChatPane } from '@/components/ChatPane'
 import { SuggestionCards } from '@/components/SuggestionCards'
 
@@ -21,19 +22,20 @@ export default async function DashboardPage() {
   const showsAdminLink = isAdmin(profile.email as string)
 
   let jtbds: JtbdSummary[]
+  let playbookIndex: PlaybookSearchRow[]
   try {
-    jtbds = await getJtbdList(supabase)
+    // Both throw; the search index is small (a few fields per published
+    // playbook) and is what lets search run client-side with no round trip.
+    ;[jtbds, playbookIndex] = await Promise.all([
+      getJtbdList(supabase),
+      getPlaybookSearchIndex(supabase),
+    ])
   } catch {
     return (
       <main className="mx-auto max-w-[1600px] p-6">
         <p className="mt-8 text-[var(--ink-muted)]">Could not load your library right now.</p>
       </main>
     )
-  }
-
-  const groups = new Map<string, typeof jtbds>()
-  for (const j of jtbds) {
-    groups.set(j.stage_group, [...(groups.get(j.stage_group) ?? []), j])
   }
 
   const titleBySlug: Record<string, string> = {}
@@ -68,18 +70,7 @@ export default async function DashboardPage() {
         <div className="lg:col-span-2">
           <SuggestionCards titleBySlug={titleBySlug} />
 
-          {[...groups].map(([group, items]) => (
-            <section key={group} className="mb-8">
-              <h2 className="mb-3 font-[family-name:var(--font-space-mono)] text-sm uppercase tracking-wide text-[var(--ink-muted)]">
-                {group}
-              </h2>
-              <div className="grid gap-4 md:grid-cols-2">
-                {items.map((j) => (
-                  <JtbdCard key={j.id} jtbd={j} />
-                ))}
-              </div>
-            </section>
-          ))}
+          <LibrarySearch jtbds={jtbds} playbooks={playbookIndex} />
         </div>
 
         {/* one-third: chat */}

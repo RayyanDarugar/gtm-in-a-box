@@ -2,7 +2,13 @@ import Link from 'next/link'
 import { ConfidenceBadge } from './ConfidenceBadge'
 import type { JtbdSummary } from '@/lib/retrieval/jtbd'
 
-export function JtbdCard({ jtbd }: { jtbd: JtbdSummary }) {
+export function JtbdCard({
+  jtbd,
+  matchedPlaybookCount = 0,
+}: {
+  jtbd: JtbdSummary
+  matchedPlaybookCount?: number
+}) {
   const empty = jtbd.playbook_count === 0
 
   return (
@@ -32,6 +38,11 @@ export function JtbdCard({ jtbd }: { jtbd: JtbdSummary }) {
             </span>
             <ConfidenceBadge level={jtbd.top_confidence} />
           </>
+        )}
+        {matchedPlaybookCount > 0 && (
+          <span className="font-[family-name:var(--font-space-mono)] text-xs text-[var(--ink-muted)]">
+            {matchedPlaybookCount} matching playbook{matchedPlaybookCount === 1 ? '' : 's'}
+          </span>
         )}
       </div>
     </Link>
