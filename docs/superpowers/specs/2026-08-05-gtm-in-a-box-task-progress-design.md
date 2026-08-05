@@ -61,21 +61,31 @@ create index task_updates_task_idx on task_updates (task_id, created_at);
 
 Append-only by design. An entry is never edited or overwritten — the history is the point, and "what I thought last week" is the part worth keeping when this is written up later.
 
-**RLS** scoped through the ownership chain, matching `own_project_tasks`:
+**RLS** scoped through the ownership chain, and deliberately narrower than the
+`for all` policies elsewhere in this schema. Select and insert only: no update
+or delete policy exists, so append-only is enforced by the database rather than
+by convention. A `for all` policy would let any org member rewrite or erase
+history, contradicting the invariant stated above.
 
 ```sql
-create policy own_task_updates on task_updates for all to authenticated
+create policy own_task_updates_select on task_updates for select to authenticated
   using (task_id in (
     select t.id from project_tasks t
     join projects p on p.id = t.project_id
     where p.org_id = current_org_id()
-  ))
+  ));
+
+create policy own_task_updates_insert on task_updates for insert to authenticated
   with check (task_id in (
     select t.id from project_tasks t
     join projects p on p.id = t.project_id
     where p.org_id = current_org_id()
   ));
 ```
+
+Deleting a task still removes its updates: `on delete cascade` runs through
+Postgres's referential-integrity path, which bypasses row security, so no
+delete policy is needed for the cascade to work.
 
 ### 3.2 `active` becomes real
 
@@ -101,12 +111,16 @@ On each task card: its status, the log in date order oldest-first, a box to appe
 
 ## 6. Testing
 
-Unit-testable and therefore tested:
+Unit-tested at the pure level:
 
-- Suggested-task insert de-duplication behaviour at the application boundary — that a partially overlapping batch yields only the new rows.
-- Task status transitions: `todo → active → done`, and that completing still triggers re-suggestion while starting does not.
+- `nextSortOrder` and `attachUpdates` — the ordering and log-attachment logic every write and read path shares.
+- `resolveTaskUpdates`'s missing-relation branch — the pre-migration window is the highest-risk surface in this change, so it is exercised against a stubbed `PGRST205` and a stubbed `42P01` rather than a live database: both degrade to an empty log, and any other error code still throws.
 
-Not unit-tested, verified live: the unique index actually rejecting a concurrent duplicate, RLS on `task_updates` across orgs, and that the backfill removed exactly the duplicates and nothing else.
+Not unit-tested, verified live only:
+
+- **Suggested-task insert de-duplication** — that a partially overlapping batch yields only the new rows. This is enforced by `project_tasks_unique_job`, the partial unique index the migration adds and has not yet been run; there is nothing for a stub to demonstrate until that index exists in the database being tested against. A stub can only echo back canned data, which would prove our code trusts the upsert's `RETURNING` over the proposed count — a real but much smaller claim than "deduplication happened."
+- **Task status transitions** (`todo → active → done`, completing triggers re-suggestion, starting does not). This logic lives entirely in `app/(app)/projects/actions.ts`, which — like every action file in this app — opens with `import 'server-only'` via `lib/supabase/server`. That package throws on import outside Next's server-only bundling context; confirmed directly by attempting to import the actions module under Vitest. Reaching this behavior at the unit level would require mocking `server-only`, the multi-table Supabase chain (`project_tasks`, `projects`, `task_updates`, `jtbd`), and the Anthropic client, or restructuring the action into a DB-agnostic core — scope this fix wave does not take on. Originally listed here as tested; it was not, and this corrects that.
+- The unique index actually rejecting a concurrent duplicate, RLS on `task_updates` across orgs, and that the backfill removed exactly the duplicates and nothing else.
 
 ## 7. Risks
 

@@ -1,7 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Project, ProjectTaskView } from '@/lib/projects/types'
+import type { Project, ProjectTaskDetail, ProjectTaskView, TaskUpdate } from '@/lib/projects/types'
 
+/** Projects with their tasks, no progress logs. Used by the list page, which
+ *  renders only counts. */
 export type ProjectWithTasks = { project: Project; tasks: ProjectTaskView[] }
+
+/** One project with its tasks and each task's log. Used by the detail page. */
+export type ProjectDetail = { project: Project; tasks: ProjectTaskDetail[] }
 
 /** One past the highest existing order, never lower than 0. Using the count
  *  instead would collide whenever a task has been deleted. */
@@ -60,13 +65,53 @@ export async function getProjects(db: SupabaseClient): Promise<ProjectWithTasks[
   }))
 }
 
-/** One project and its tasks, or null when the id does not resolve under RLS —
- *  another org's project is indistinguishable from one that does not exist,
- *  which is the correct thing to leak. Throws on a query error. */
+/** Attach each update to its task, oldest first. A task with no updates gets
+ *  an empty array rather than undefined, so callers never branch on it. */
+export function attachUpdates(
+  tasks: ProjectTaskView[],
+  updates: TaskUpdate[],
+): ProjectTaskDetail[] {
+  const byTask = new Map<string, TaskUpdate[]>()
+  for (const u of updates) {
+    byTask.set(u.task_id, [...(byTask.get(u.task_id) ?? []), u])
+  }
+  return tasks.map((t) => ({ ...t, updates: byTask.get(t.id) ?? [] }))
+}
+
+/** True for the two error codes that mean "the task_updates relation does not
+ *  exist yet" and nothing else — the pre-migration window between this code
+ *  merging and the owner running the migration by hand. `PGRST205` is what
+ *  PostgREST returns from its schema cache when it has never heard of the
+ *  table. `42P01` (Postgres' own undefined_table) shows up if the relation
+ *  vanishes after PostgREST already resolved it — a rollback during
+ *  cache-reload lag. Matched on these stable codes, not on message text. */
+function isMissingRelationError(code: string | null | undefined): boolean {
+  return code === 'PGRST205' || code === '42P01'
+}
+
+/** Turns the task_updates query's result into each task's log, or throws.
+ *  Split out from getProjectWithTasks so this branch — the one thing holding
+ *  the pre-migration window open — is unit-testable against a stubbed error,
+ *  without a live Supabase client. */
+export function resolveTaskUpdates(
+  taskViews: ProjectTaskView[],
+  updateRows: TaskUpdate[] | null,
+  uErr: { code?: string | null; message: string } | null,
+): ProjectTaskDetail[] {
+  if (uErr && !isMissingRelationError(uErr.code)) {
+    throw new Error(`getProjectWithTasks: ${uErr.message}`)
+  }
+  return attachUpdates(taskViews, uErr ? [] : (updateRows ?? []))
+}
+
+/** One project and its tasks, each carrying its progress log, or null when
+ *  the id does not resolve under RLS — another org's project is
+ *  indistinguishable from one that does not exist, which is the correct
+ *  thing to leak. Throws on a query error. */
 export async function getProjectWithTasks(
   db: SupabaseClient,
   id: string,
-): Promise<ProjectWithTasks | null> {
+): Promise<ProjectDetail | null> {
   const { data: project, error } = await db
     .from('projects').select('*').eq('id', id).maybeSingle()
   if (error) throw new Error(`getProjectWithTasks: ${error.message}`)
@@ -79,8 +124,26 @@ export async function getProjectWithTasks(
     .order('sort_order')
   if (tErr) throw new Error(`getProjectWithTasks: ${tErr.message}`)
 
+  const taskViews = (tasks ?? []).map((r) => mapTask(r as Record<string, unknown>))
+  if (!taskViews.length) {
+    return { project: project as unknown as Project, tasks: [] }
+  }
+
+  const { data: updateRows, error: uErr } = await db
+    .from('task_updates')
+    .select('id, task_id, body, created_by, created_at')
+    .in('task_id', taskViews.map((t) => t.id))
+    .order('created_at', { ascending: true })
+  // TEMPORARY, remove once the task_updates migration has been applied
+  // everywhere: there is necessarily a window between this code merging and
+  // the owner running that migration by hand, during which task_updates does
+  // not exist. See isMissingRelationError above for the two codes this
+  // tolerates and why. That specific failure degrades to empty logs instead
+  // of taking down every non-empty project (and, worse, making completeTask
+  // report a failure for a write that already committed). Any other error on
+  // this query still throws.
   return {
     project: project as unknown as Project,
-    tasks: (tasks ?? []).map((r) => mapTask(r as Record<string, unknown>)),
+    tasks: resolveTaskUpdates(taskViews, (updateRows ?? []) as unknown as TaskUpdate[], uErr),
   }
 }

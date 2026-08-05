@@ -2,14 +2,17 @@
 
 import { useActionState } from 'react'
 import Link from 'next/link'
-import { addTask, completeTask, resuggest } from '@/app/(app)/projects/actions'
+import { addTask, addUpdate, completeTask, deleteTask, resuggest, startTask } from '@/app/(app)/projects/actions'
 import type { ActionState } from '@/app/(app)/contribute/actions'
 import { CONTROL } from '@/components/PlaybookForm'
 import { defaultValueOf } from '@/lib/form-values'
-import type { ProjectTaskView } from '@/lib/projects/types'
+import type { ProjectTaskDetail } from '@/lib/projects/types'
 
-function TaskRow({ task, projectId }: { task: ProjectTaskView; projectId: string }) {
+function TaskRow({ task, projectId }: { task: ProjectTaskDetail; projectId: string }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(completeTask, {})
+  const [updateState, updateAction, updatePending] = useActionState<ActionState, FormData>(addUpdate, {})
+  const [startState, startAction, startPending] = useActionState<ActionState, FormData>(startTask, {})
+  const [deleteState, deleteAction, deletePending] = useActionState<ActionState, FormData>(deleteTask, {})
   const done = task.status === 'done'
 
   return (
@@ -45,11 +48,87 @@ function TaskRow({ task, projectId }: { task: ProjectTaskView; projectId: string
               suggested
             </span>
           )}
+          {task.status === 'active' && (
+            <span className="font-[family-name:var(--font-space-mono)] text-xs text-[var(--ink-muted)]">
+              in progress
+            </span>
+          )}
         </div>
         {task.rationale && (
           <p className="mt-1 text-sm text-[var(--ink-muted)]">{task.rationale}</p>
         )}
         {state.error && <p role="alert" className="mt-1 text-sm text-red-600">{state.error}</p>}
+
+        {task.updates.length > 0 && (
+          <ul className="mt-2 flex flex-col gap-2">
+            {task.updates.map((u) => (
+              <li key={u.id} className="text-sm">
+                <span className="block font-[family-name:var(--font-space-mono)] text-xs text-[var(--ink-muted)]">
+                  {new Date(u.created_at).toLocaleDateString()}
+                </span>
+                {u.body}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form action={updateAction} className="mt-2">
+          <input type="hidden" name="task_id" value={task.id} />
+          <input type="hidden" name="project_id" value={projectId} />
+          <textarea
+            name="body"
+            rows={2}
+            defaultValue={defaultValueOf(updateState.values, 'body')}
+            placeholder="Add an update…"
+            aria-label={`Add an update to "${task.title}"`}
+            className={`w-full text-sm ${CONTROL}`}
+          />
+          <button
+            type="submit"
+            disabled={updatePending}
+            className="mt-1 rounded px-3 py-1 text-sm font-medium text-white disabled:opacity-50"
+            style={{ background: 'var(--navy)' }}
+          >
+            Add update
+          </button>
+          {updateState.fieldErrors?.body && (
+            <p role="alert" className="mt-1 text-sm text-red-600">{updateState.fieldErrors.body}</p>
+          )}
+          {updateState.error && (
+            <p role="alert" className="mt-1 text-sm text-red-600">{updateState.error}</p>
+          )}
+        </form>
+
+        <div className="mt-2 flex items-center gap-3">
+          {task.status === 'todo' && (
+            <form action={startAction}>
+              <input type="hidden" name="task_id" value={task.id} />
+              <input type="hidden" name="project_id" value={projectId} />
+              <button
+                type="submit"
+                disabled={startPending}
+                aria-label={`Start "${task.title}"`}
+                className="text-sm underline disabled:opacity-50"
+              >
+                Start this
+              </button>
+            </form>
+          )}
+          <form action={deleteAction}>
+            <input type="hidden" name="task_id" value={task.id} />
+            <input type="hidden" name="project_id" value={projectId} />
+            <button
+              type="submit"
+              disabled={deletePending}
+              aria-label={`Remove "${task.title}"`}
+              className="text-sm underline disabled:opacity-50"
+            >
+              Remove
+            </button>
+          </form>
+        </div>
+        {startState.error && <p role="alert" className="mt-1 text-sm text-red-600">{startState.error}</p>}
+        {deleteState.error && <p role="alert" className="mt-1 text-sm text-red-600">{deleteState.error}</p>}
       </div>
     </li>
   )
@@ -99,7 +178,7 @@ export function ProjectBoard({
   tasks,
 }: {
   projectId: string
-  tasks: ProjectTaskView[]
+  tasks: ProjectTaskDetail[]
 }) {
   const open = tasks.filter((t) => t.status !== 'done')
   const done = tasks.filter((t) => t.status === 'done')
