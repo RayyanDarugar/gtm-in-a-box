@@ -65,8 +65,8 @@ async function suggestTasks(args: {
 
 /**
  * Insert suggested tasks starting at `baseSortOrder`, preserving the model's
- * order. Returns the insert error's message, or `null` on success — including
- * when there is nothing to insert. Shared by every call site so the row
+ * order. Returns the insert error's message (or `null` on success) alongside
+ * the number of rows actually inserted. Shared by every call site so the row
  * shape (and its error handling) cannot drift between them.
  *
  * Uses the no-target `upsert(..., { ignoreDuplicates: true })` form rather
@@ -87,26 +87,35 @@ async function suggestTasks(args: {
  * entirely — asks PostgREST for `ON CONFLICT DO NOTHING` with no target,
  * which matches the collision against whichever constraint it violates.
  * A conflict then lands as a silently-skipped row, not an error.
+ *
+ * Chains `.select('id')` so the response body reflects only the rows the
+ * `INSERT ... ON CONFLICT DO NOTHING RETURNING ...` actually inserted —
+ * without it, a caller has no way to tell "everything landed" from "the
+ * loser of a race inserted nothing," and would report a count the board
+ * doesn't show.
  */
 async function insertSuggestions(
   supabase: Awaited<ReturnType<typeof createServerClient>>,
   projectId: string,
   suggested: SuggestedTask[],
   baseSortOrder: number,
-): Promise<string | null> {
-  if (!suggested.length) return null
-  const { error } = await supabase.from('project_tasks').upsert(
-    suggested.map((s, i) => ({
-      project_id: projectId,
-      title: s.title,
-      jtbd_id: s.jtbd_id,
-      rationale: s.rationale,
-      source: 'suggested' as const,
-      sort_order: baseSortOrder + i,
-    })),
-    { ignoreDuplicates: true },
-  )
-  return error ? error.message : null
+): Promise<{ error: string | null; inserted: number }> {
+  if (!suggested.length) return { error: null, inserted: 0 }
+  const { data, error } = await supabase
+    .from('project_tasks')
+    .upsert(
+      suggested.map((s, i) => ({
+        project_id: projectId,
+        title: s.title,
+        jtbd_id: s.jtbd_id,
+        rationale: s.rationale,
+        source: 'suggested' as const,
+        sort_order: baseSortOrder + i,
+      })),
+      { ignoreDuplicates: true },
+    )
+    .select('id')
+  return { error: error ? error.message : null, inserted: data?.length ?? 0 }
 }
 
 async function loadOrg(supabase: Awaited<ReturnType<typeof createServerClient>>) {
@@ -211,14 +220,14 @@ export async function completeTask(
       // failure may vanish silently forever, so both go to the server logs
       // (same pattern as app/api/brief/[jtbdId]/route.ts).
       if (suggested.ok) {
-        const insertErr = await insertSuggestions(
+        const insertResult = await insertSuggestions(
           supabase,
           projectId,
           suggested.tasks,
           nextSortOrder(current.tasks),
         )
-        if (insertErr) {
-          console.error('completeTask: suggestion insert failed', insertErr)
+        if (insertResult.error) {
+          console.error('completeTask: suggestion insert failed', insertResult.error)
         }
       } else {
         console.error('completeTask: suggestTasks call failed', { projectId })
@@ -286,14 +295,17 @@ export async function resuggest(_prev: ActionState, formData: FormData): Promise
     // no reason to retry during an outage.
     if (!suggested.ok) return { error: 'Could not reach the model. Try again.' }
 
-    const insertErr = await insertSuggestions(
+    const insertResult = await insertSuggestions(
       supabase,
       projectId,
       suggested.tasks,
       nextSortOrder(current.tasks),
     )
-    if (insertErr) return { error: 'Could not add the suggestions. Try again.' }
-    added = suggested.tasks.length
+    if (insertResult.error) return { error: 'Could not add the suggestions. Try again.' }
+    // Rows a race's loser skipped via ON CONFLICT DO NOTHING are invisible
+    // to suggested.tasks.length, so the count comes from what the upsert's
+    // own RETURNING actually reported — never what the model merely proposed.
+    added = insertResult.inserted
   } catch {
     return { error: 'Something went wrong. Try again.' }
   }
@@ -321,7 +333,20 @@ export async function startTask(_prev: ActionState, formData: FormData): Promise
       .eq('status', 'todo')
       .select('id')
     if (error) return { error: 'Could not start that task. Try again.' }
-    if (!data?.length) return { error: 'That task is no longer there. Reload the page.' }
+    if (!data?.length) {
+      // The `status = 'todo'` filter means zero rows is ambiguous: gone
+      // entirely, or already moved on (most likely: a co-founder already
+      // started it). Distinguish them with one more read rather than
+      // telling the founder a task that is right there "is no longer there."
+      const { data: existing } = await supabase
+        .from('project_tasks')
+        .select('status')
+        .eq('id', taskId)
+        .eq('project_id', projectId)
+        .maybeSingle()
+      if (existing?.status === 'active') return { error: 'That task is already started.' }
+      return { error: 'That task is no longer there. Reload the page.' }
+    }
   } catch {
     return { error: 'Something went wrong. Try again.' }
   }
