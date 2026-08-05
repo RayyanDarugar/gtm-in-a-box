@@ -34,7 +34,9 @@ export default async function ProjectPage({
   return (
     <main className="mx-auto max-w-3xl p-8">
       <header className="mb-8">
-        <h1 className="text-4xl font-semibold">{project.goal}</h1>
+        <h1 className="line-clamp-3 text-2xl font-semibold" title={project.goal}>
+          {project.goal}
+        </h1>
         {project.target_date && (
           <p className="mt-2 font-[family-name:var(--font-space-mono)] text-sm text-[var(--ink-muted)]">
             by {project.target_date}

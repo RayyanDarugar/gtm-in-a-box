@@ -48,7 +48,7 @@ export function SuggestionCards({ titleBySlug }: { titleBySlug: Record<string, s
               <p className="mt-1 text-sm text-[var(--ink-muted)]">{s.reason}</p>
             </Link>
             <Link
-              href={`/projects/new?goal=${encodeURIComponent(`${titleBySlug[s.jtbd_slug] ?? s.jtbd_slug}: ${s.reason}`)}`}
+              href={`/projects/new?goal=${encodeURIComponent(titleBySlug[s.jtbd_slug] ?? s.jtbd_slug)}`}
               className="mt-2 inline-block text-sm underline"
             >
               Start a project →
