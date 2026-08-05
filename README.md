@@ -4,31 +4,13 @@ Go-to-market guidance for early-stage super{set} / Signal founders, built from w
 
 A founder signs up, describes their company, and gets a library of 15 GTM jobs. Each one shows a brief personalized to them, grounded only in real playbooks contributed by interns across the portfolio — with citations back to the person who ran it.
 
-**Status:** Phase 1 complete (Tasks 1–17). Chat, suggested actions, handoff export, hive directory, and the contribute form are Phase 2.
-
----
-
-## ⚠️ Outstanding migration — do this first
-
-The live database is missing one column. Until it exists, **brief caching silently fails and every card click pays for a full model generation.**
-
-Run in the Supabase SQL editor:
-
-```sql
-ALTER TABLE briefs ADD COLUMN profile_hash text NOT NULL DEFAULT '';
-```
-
-Why: `app/api/brief/[jtbdId]/route.ts` both reads and writes `profile_hash`. Without the column, the cache read errors (so it looks like a miss) and the cache write errors (so nothing is ever stored). The caching logic itself is correct and needs no change.
-
-Verify: load a card twice. The second load should return `cached: true` and make no Anthropic call.
-
----
+**Status:** Phases 1 and 2 complete — library, personalized briefs, chat, suggested actions, hive directory, the contribute form, and owner review of proposed categories. Handoff export and document ingestion are Phase 2c.
 
 ## Setup
 
 ```bash
 npm install
-cp .env.example .env.local     # then fill in the four keys
+cp .env.example .env.local     # then fill in the keys below
 ```
 
 | Variable | Where it comes from |
@@ -37,18 +19,21 @@ cp .env.example .env.local     # then fill in the four keys
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase project settings |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase project settings — **server-only, never expose** |
 | `ANTHROPIC_API_KEY` | console.anthropic.com |
+| `ADMIN_EMAILS` | Comma-separated. Who may review category proposals at `/admin/proposals`. |
 
-Apply `supabase/schema.sql` in the Supabase SQL editor, then the migration above.
+`ADMIN_EMAILS` fails closed: unset or blank means nobody is an admin, including you.
+
+For a fresh database, apply `supabase/schema.sql` — it already reflects every migration. For an existing one, apply the files in `supabase/migrations/` in date order; they are **not** re-runnable, so a second paste will error and roll back.
 
 ```bash
 npm run dev     # http://localhost:3000
-npm test        # 103 tests
+npm test        # 204 tests
 npm run build
 ```
 
 ## Importing the knowledge base
 
-The source of truth during Phase 1 is the data-collection spreadsheet in `brand-files/`.
+The spreadsheet in `brand-files/` is upstream; contributions made in the app live alongside it and are never overwritten by a re-import.
 
 ```bash
 npm run import -- "$(ls brand-files/*.xlsx | head -1)"
@@ -78,6 +63,17 @@ Filling the `[NEED FROM …]` fields in the sheet and re-importing restores thre
 
 Human-written per-function guides go in `content/guides/<jtbd-slug>.md` and are picked up by the importer into `jtbd.guide_md`. They render above the AI brief on a card. A missing guide is not an error — the card simply shows brief + playbooks.
 
+## Contributions
+
+Founders contribute playbooks and propose new categories at `/contribute`.
+
+Contributed playbooks are `source = 'in_app'` with a null `source_hash`, which is what keeps them outside the importer's reconciliation delete — a re-import can never touch them. Proposed categories land as `status = 'proposed'` and are invisible in the library, chat, suggestions, and briefs until approved at `/admin/proposals`.
+
+Two things are deliberate and easy to undo by accident:
+
+- **`jtbd.proposal_rationale` is not `guide_md`.** `guide_md` is public — it renders on the card and goes into every brief. The rationale is written for the reviewer, so it lives in its own column and is cleared on approval.
+- **The seed importer marks every row `status = 'published'` explicitly.** The upsert conflicts on `slug`; without it, a sheet category matching a pending proposal would leave that row `proposed` and silently swallow every playbook filed under it.
+
 ## Architecture
 
 | | |
@@ -103,8 +99,29 @@ app/api/brief/   per-company brief generation, cached per (org, jtbd)
 - **`lib/supabase/service.ts` must not import `server-only`.** That package throws unconditionally outside Next.js and would break the `tsx`-run importer CLI. It uses a runtime browser guard instead.
 - **Supabase's built-in email service rate-limits signups hourly.** For test accounts, use the admin API (`admin.auth.admin.createUser`) rather than burning the quota.
 - **Cold brief generation takes ~70 seconds.** `maxDuration` is set to 300. Pre-warm any category you plan to demo.
+- **React 19 resets a form on every submission**, before the action runs. Any form using `useActionState` must echo the submission back via `lib/form-values.ts` and set it as `defaultValue`, or a failed submit returns a blank form. `submittedValues` drops `password` unconditionally.
+
+## Deploying to Vercel
+
+`vercel.json` pins the framework to `nextjs`. Without it, a project whose Framework Preset is set to anything else fails after a *successful* build with:
+
+```
+Error: No Output Directory named "public" found after the Build completed.
+```
+
+That error is misleading — the build worked. Next.js emits to `.next`, and a static preset was looking for `public/`. This repo has no `public/` directory and does not need one.
+
+**Set these environment variables in Vercel → Project Settings → Environment Variables**, or the deploy will build fine and then fail at runtime:
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` — mark it as **not** exposed to the browser
+- `ANTHROPIC_API_KEY`
+- `ADMIN_EMAILS`
+
+Brief generation can take ~70s cold; the route sets `maxDuration = 300`. Confirm your Vercel plan allows a function duration that long.
 
 ## Docs
 
 - `docs/superpowers/specs/` — the design spec
-- `docs/superpowers/plans/` — the Phase 1 implementation plan
+- `docs/superpowers/plans/` — the implementation plans, one per phase
