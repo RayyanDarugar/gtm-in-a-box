@@ -78,6 +78,32 @@ export function attachUpdates(
   return tasks.map((t) => ({ ...t, updates: byTask.get(t.id) ?? [] }))
 }
 
+/** True for the two error codes that mean "the task_updates relation does not
+ *  exist yet" and nothing else — the pre-migration window between this code
+ *  merging and the owner running the migration by hand. `PGRST205` is what
+ *  PostgREST returns from its schema cache when it has never heard of the
+ *  table. `42P01` (Postgres' own undefined_table) shows up if the relation
+ *  vanishes after PostgREST already resolved it — a rollback during
+ *  cache-reload lag. Matched on these stable codes, not on message text. */
+function isMissingRelationError(code: string | null | undefined): boolean {
+  return code === 'PGRST205' || code === '42P01'
+}
+
+/** Turns the task_updates query's result into each task's log, or throws.
+ *  Split out from getProjectWithTasks so this branch — the one thing holding
+ *  the pre-migration window open — is unit-testable against a stubbed error,
+ *  without a live Supabase client. */
+export function resolveTaskUpdates(
+  taskViews: ProjectTaskView[],
+  updateRows: TaskUpdate[] | null,
+  uErr: { code?: string | null; message: string } | null,
+): ProjectTaskDetail[] {
+  if (uErr && !isMissingRelationError(uErr.code)) {
+    throw new Error(`getProjectWithTasks: ${uErr.message}`)
+  }
+  return attachUpdates(taskViews, uErr ? [] : (updateRows ?? []))
+}
+
 /** One project and its tasks, each carrying its progress log, or null when
  *  the id does not resolve under RLS — another org's project is
  *  indistinguishable from one that does not exist, which is the correct
@@ -110,22 +136,14 @@ export async function getProjectWithTasks(
     .order('created_at', { ascending: true })
   // TEMPORARY, remove once the task_updates migration has been applied
   // everywhere: there is necessarily a window between this code merging and
-  // the owner running that migration by hand, during which task_updates
-  // does not exist. Verified live against the real (pre-migration)
-  // database: querying a table PostgREST doesn't know about fails at its
-  // schema-cache lookup, before the query ever reaches Postgres, with code
-  // PGRST205 ("Could not find the table 'public.task_updates' in the schema
-  // cache") — NOT the raw Postgres 42P01 (undefined_table), which is what
-  // you get from a relation missing *after* PostgREST has resolved it.
-  // Matched on that stable PostgREST code, not on message text, so that
-  // specific failure degrades to empty logs instead of taking down every
-  // non-empty project (and, worse, making completeTask report a failure for
-  // a write that already committed). Any other error on this query still
-  // throws.
-  if (uErr && uErr.code !== 'PGRST205') throw new Error(`getProjectWithTasks: ${uErr.message}`)
-
+  // the owner running that migration by hand, during which task_updates does
+  // not exist. See isMissingRelationError above for the two codes this
+  // tolerates and why. That specific failure degrades to empty logs instead
+  // of taking down every non-empty project (and, worse, making completeTask
+  // report a failure for a write that already committed). Any other error on
+  // this query still throws.
   return {
     project: project as unknown as Project,
-    tasks: attachUpdates(taskViews, uErr ? [] : (updateRows ?? []) as unknown as TaskUpdate[]),
+    tasks: resolveTaskUpdates(taskViews, (updateRows ?? []) as unknown as TaskUpdate[], uErr),
   }
 }

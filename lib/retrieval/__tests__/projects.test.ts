@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attachUpdates, nextSortOrder } from '@/lib/retrieval/projects'
+import { attachUpdates, nextSortOrder, resolveTaskUpdates } from '@/lib/retrieval/projects'
 import type { ProjectTaskView, TaskUpdate } from '@/lib/projects/types'
 
 describe('nextSortOrder', () => {
@@ -68,5 +68,50 @@ describe('attachUpdates', () => {
   it('ignores an update whose task is not in the list', () => {
     const out = attachUpdates([task('t1')], [update('u9', 'gone', '2026-08-01T00:00:00Z')])
     expect(out[0].updates).toEqual([])
+  })
+})
+
+// The pre-migration window: task_updates does not exist yet on a fresh
+// deploy, until the owner runs the migration by hand. This is the only thing
+// holding that window open, so it is tested against a stubbed error rather
+// than a live database.
+describe('resolveTaskUpdates', () => {
+  it('degrades to an empty log on PGRST205 — PostgREST\'s schema-cache miss', () => {
+    const out = resolveTaskUpdates(
+      [task('t1')],
+      null,
+      { code: 'PGRST205', message: "Could not find the table 'public.task_updates' in the schema cache" },
+    )
+    expect(out).toEqual([{ ...task('t1'), updates: [] }])
+  })
+
+  it('degrades to an empty log on 42P01 — Postgres undefined_table after PostgREST resolved it', () => {
+    const out = resolveTaskUpdates(
+      [task('t1')],
+      null,
+      { code: '42P01', message: 'relation "task_updates" does not exist' },
+    )
+    expect(out).toEqual([{ ...task('t1'), updates: [] }])
+  })
+
+  it('still throws on any other error code', () => {
+    expect(() =>
+      resolveTaskUpdates([task('t1')], null, { code: '57014', message: 'canceling statement due to timeout' }),
+    ).toThrow('getProjectWithTasks: canceling statement due to timeout')
+  })
+
+  it('throws on an error with no code at all', () => {
+    expect(() => resolveTaskUpdates([task('t1')], null, { message: 'boom' })).toThrow(
+      'getProjectWithTasks: boom',
+    )
+  })
+
+  it('attaches the rows normally when there is no error', () => {
+    const out = resolveTaskUpdates(
+      [task('t1')],
+      [update('u1', 't1', '2026-08-01T00:00:00Z')],
+      null,
+    )
+    expect(out[0].updates.map((u) => u.id)).toEqual(['u1'])
   })
 })

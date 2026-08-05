@@ -94,6 +94,9 @@ function TaskRow({ task, projectId }: { task: ProjectTaskDetail; projectId: stri
           {updateState.fieldErrors?.body && (
             <p role="alert" className="mt-1 text-sm text-red-600">{updateState.fieldErrors.body}</p>
           )}
+          {updateState.error && (
+            <p role="alert" className="mt-1 text-sm text-red-600">{updateState.error}</p>
+          )}
         </form>
 
         <div className="mt-2 flex items-center gap-3">
@@ -101,7 +104,12 @@ function TaskRow({ task, projectId }: { task: ProjectTaskDetail; projectId: stri
             <form action={startAction}>
               <input type="hidden" name="task_id" value={task.id} />
               <input type="hidden" name="project_id" value={projectId} />
-              <button type="submit" disabled={startPending} className="text-sm underline disabled:opacity-50">
+              <button
+                type="submit"
+                disabled={startPending}
+                aria-label={`Start "${task.title}"`}
+                className="text-sm underline disabled:opacity-50"
+              >
                 Start this
               </button>
             </form>

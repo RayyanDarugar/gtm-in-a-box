@@ -101,12 +101,16 @@ On each task card: its status, the log in date order oldest-first, a box to appe
 
 ## 6. Testing
 
-Unit-testable and therefore tested:
+Unit-tested at the pure level:
 
-- Suggested-task insert de-duplication behaviour at the application boundary — that a partially overlapping batch yields only the new rows.
-- Task status transitions: `todo → active → done`, and that completing still triggers re-suggestion while starting does not.
+- `nextSortOrder` and `attachUpdates` — the ordering and log-attachment logic every write and read path shares.
+- `resolveTaskUpdates`'s missing-relation branch — the pre-migration window is the highest-risk surface in this change, so it is exercised against a stubbed `PGRST205` and a stubbed `42P01` rather than a live database: both degrade to an empty log, and any other error code still throws.
 
-Not unit-tested, verified live: the unique index actually rejecting a concurrent duplicate, RLS on `task_updates` across orgs, and that the backfill removed exactly the duplicates and nothing else.
+Not unit-tested, verified live only:
+
+- **Suggested-task insert de-duplication** — that a partially overlapping batch yields only the new rows. This is enforced by `project_tasks_unique_job`, the partial unique index the migration adds and has not yet been run; there is nothing for a stub to demonstrate until that index exists in the database being tested against. A stub can only echo back canned data, which would prove our code trusts the upsert's `RETURNING` over the proposed count — a real but much smaller claim than "deduplication happened."
+- **Task status transitions** (`todo → active → done`, completing triggers re-suggestion, starting does not). This logic lives entirely in `app/(app)/projects/actions.ts`, which — like every action file in this app — opens with `import 'server-only'` via `lib/supabase/server`. That package throws on import outside Next's server-only bundling context; confirmed directly by attempting to import the actions module under Vitest. Reaching this behavior at the unit level would require mocking `server-only`, the multi-table Supabase chain (`project_tasks`, `projects`, `task_updates`, `jtbd`), and the Anthropic client, or restructuring the action into a DB-agnostic core — scope this fix wave does not take on. Originally listed here as tested; it was not, and this corrects that.
+- The unique index actually rejecting a concurrent duplicate, RLS on `task_updates` across orgs, and that the backfill removed exactly the duplicates and nothing else.
 
 ## 7. Risks
 

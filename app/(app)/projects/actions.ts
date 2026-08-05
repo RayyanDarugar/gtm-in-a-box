@@ -165,7 +165,12 @@ export async function createProject(
     if (suggested.ok) {
       // The project is real either way, so a failed task insert is not worth
       // discarding the founder's goal over — they land on an empty board.
-      await insertSuggestions(supabase, projectId, suggested.tasks, 0)
+      // But the failure must not vanish silently, same pattern as
+      // completeTask/resuggest.
+      const insertResult = await insertSuggestions(supabase, projectId, suggested.tasks, 0)
+      if (insertResult.error) {
+        console.error('createProject: suggestion insert failed', insertResult.error)
+      }
     } else {
       // Same reasoning applies to a failed model call: the founder still
       // gets a real project, just with an empty board. But a persistent
@@ -205,33 +210,40 @@ export async function completeTask(
     if (error) return { error: 'Could not update that task. Try again.' }
     if (!done?.length) return { error: 'That task is no longer there. Reload the page.' }
 
-    // Reconsider what is next, now that something has actually moved.
-    const current = await getProjectWithTasks(supabase, projectId)
-    if (current) {
-      const suggested = await suggestTasks({
-        supabase,
-        org: ctx.org,
-        goal: current.project.goal,
-        existingTasks: current.tasks.map((t) => ({ jtbd_id: t.jtbd_id, title: t.title })),
-      })
-      // The task is already marked done, and that is true regardless of what
-      // happens next — not worth failing the whole action over, whether the
-      // model call itself failed or the insert afterward did. But neither
-      // failure may vanish silently forever, so both go to the server logs
-      // (same pattern as app/api/brief/[jtbdId]/route.ts).
-      if (suggested.ok) {
-        const insertResult = await insertSuggestions(
+    // Reconsider what is next, now that something has actually moved. This
+    // runs in its own try/catch: the task is already marked done, and that is
+    // true regardless of what happens next. getProjectWithTasks can still
+    // throw here — a transient select failure, or 42P01 during a PostgREST
+    // cache reload — and that must not turn a completed write into a
+    // reported failure. Not worth failing the whole action over, whether the
+    // re-read, the model call, or the insert afterward is what failed. But no
+    // failure may vanish silently forever, so all three go to the server logs
+    // (same pattern as app/api/brief/[jtbdId]/route.ts).
+    try {
+      const current = await getProjectWithTasks(supabase, projectId)
+      if (current) {
+        const suggested = await suggestTasks({
           supabase,
-          projectId,
-          suggested.tasks,
-          nextSortOrder(current.tasks),
-        )
-        if (insertResult.error) {
-          console.error('completeTask: suggestion insert failed', insertResult.error)
+          org: ctx.org,
+          goal: current.project.goal,
+          existingTasks: current.tasks.map((t) => ({ jtbd_id: t.jtbd_id, title: t.title })),
+        })
+        if (suggested.ok) {
+          const insertResult = await insertSuggestions(
+            supabase,
+            projectId,
+            suggested.tasks,
+            nextSortOrder(current.tasks),
+          )
+          if (insertResult.error) {
+            console.error('completeTask: suggestion insert failed', insertResult.error)
+          }
+        } else {
+          console.error('completeTask: suggestTasks call failed', { projectId })
         }
-      } else {
-        console.error('completeTask: suggestTasks call failed', { projectId })
       }
+    } catch (err) {
+      console.error('completeTask: re-suggestion step failed', err)
     }
   } catch {
     return { error: 'Something went wrong. Try again.' }
