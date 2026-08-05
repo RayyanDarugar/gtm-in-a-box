@@ -101,21 +101,25 @@ create index projects_org_idx on projects (org_id, status);
 create table project_tasks (
   id           uuid primary key default gen_random_uuid(),
   project_id   uuid not null references projects(id) on delete cascade,
-  -- Exactly one of jtbd_id (a library job) or title (the founder's own item).
+  -- Always present. For a linked job this is that job's title, copied at
+  -- suggestion time; for a founder's own item it is what they typed.
+  title        text not null,
+  -- Optional deep link into the library. Null for a founder's own task, and
+  -- null again if the job it pointed at is ever removed.
   jtbd_id      uuid references jtbd(id) on delete set null,
-  title        text,
   rationale    text,
   status       task_status_enum not null default 'todo',
   source       task_source_enum not null,
   sort_order   int not null default 0,
   completed_at timestamptz,
-  created_at   timestamptz not null default now(),
-  constraint task_has_a_subject check (jtbd_id is not null or title is not null)
+  created_at   timestamptz not null default now()
 );
 create index project_tasks_project_idx on project_tasks (project_id, sort_order);
 ```
 
-`jtbd_id` is `on delete set null` rather than cascade: rejecting a proposed category must never silently delete a founder's task. The check constraint keeps such a row meaningful by requiring a title when there is no job.
+`title` is always stored, even for a linked job, and `jtbd_id` is an optional link rather than the task's identity. This matters for deletion: `on delete set null` is an *update*, and a check constraint of the form "either a job or a title" would be evaluated during that update — so removing a job would fail outright on any title-less task rather than degrading it. Copying the title makes the task survive on its own terms; it stops deep-linking and keeps its label and its place in the project.
+
+The trade-off is a denormalized title that can drift if a job is renamed. That is the right way round: a task is a record of what the founder decided to work on, not a live view of the catalog.
 
 **RLS.** Both tables org-scoped, following the `own_chats` / `own_briefs` pattern:
 
@@ -177,7 +181,7 @@ Unit-testable and therefore tested:
 
 - Suggestion-response validation: ids outside the allowlist dropped; already-present and completed jobs excluded; malformed responses degrade to an empty set rather than throwing.
 - Prompt block order and the cache breakpoint's position, guarding §4.3.
-- The task-subject invariant: a task with neither `jtbd_id` nor `title` is rejected before it reaches the database.
+- Task construction always sets a title, for suggested and user-added tasks alike, so a task is never unlabelled.
 - Sidebar grouping and counts from a fixture.
 
 Not unit-tested, verified by the owner in the running app: RLS isolation between orgs, the drawer and Chats tab sharing one chat id, and suggestion quality.
