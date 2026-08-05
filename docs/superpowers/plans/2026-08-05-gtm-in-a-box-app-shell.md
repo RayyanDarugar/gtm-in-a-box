@@ -99,6 +99,7 @@ Create `lib/retrieval/shell.ts`:
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { STAGE_GROUP_OPTIONS } from '@/lib/contribute/category-form'
 import { getJtbdList } from '@/lib/retrieval/jtbd'
+import { createServiceClient } from '@/lib/supabase/service'
 
 export type BandCount = { band: string; count: number }
 export type ChatSummary = { id: string; title: string | null }
@@ -165,7 +166,6 @@ export async function getShellNav(
     // RLS on jtbd exposes a proposal only to whoever filed it, so an owner
     // counting through the request client would see only their own. The caller
     // has already passed isAdmin before setting this flag.
-    const { createServiceClient } = await import('@/lib/supabase/service')
     const { count, error } = await createServiceClient()
       .from('jtbd')
       .select('id', { count: 'exact', head: true })
