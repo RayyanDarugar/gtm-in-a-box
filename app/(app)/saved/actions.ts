@@ -10,6 +10,16 @@ const EXPIRED: ActionState = { error: 'Your session expired. Sign in and try aga
  * Toggles a bookmark on or off. `formData.saved` carries the state the
  * button was rendered with, so the action knows whether to insert or
  * delete without a round trip to check first.
+ *
+ * Both directions are idempotent, because `formData.saved` can be stale —
+ * two tabs open on the same playbook, or any render older than the last
+ * toggle, can both post `saved=false`. A plain insert on a stale `false`
+ * would hit the `(profile_id, playbook_id)` unique constraint (23505) and
+ * report "could not save" for a bookmark that already exists; upserting
+ * with `ignoreDuplicates` reaches the same end state either way and reports
+ * it correctly. A delete on a stale `true` already behaves this way for
+ * free — deleting a row that is not there matches zero rows, returns no
+ * error, and the desired end state (not saved) already holds.
  */
 export async function toggleSavedPlaybook(
   _prev: ActionState,
@@ -34,7 +44,10 @@ export async function toggleSavedPlaybook(
     } else {
       const { error } = await supabase
         .from('saved_playbooks')
-        .insert({ profile_id: user.id, playbook_id: playbookId })
+        .upsert(
+          { profile_id: user.id, playbook_id: playbookId },
+          { onConflict: 'profile_id,playbook_id', ignoreDuplicates: true },
+        )
       if (error) return { error: 'Could not save that. Try again.' }
     }
   } catch {

@@ -11,7 +11,6 @@ export async function getSavedPlaybookIds(db: SupabaseClient): Promise<Set<strin
 }
 
 export type SavedPlaybook = {
-  savedAt: string
   jtbd: { slug: string; title: string }
   playbook: PlaybookWithRelations
 }
@@ -26,13 +25,12 @@ export type SavedPlaybook = {
 export async function getSavedPlaybooks(db: SupabaseClient): Promise<SavedPlaybook[]> {
   const { data: saved, error } = await db
     .from('saved_playbooks')
-    .select('playbook_id, created_at')
+    .select('playbook_id')
     .order('created_at', { ascending: false })
   if (error) throw new Error(`getSavedPlaybooks: ${error.message}`)
   if (!saved?.length) return []
 
   const ids = saved.map((s) => s.playbook_id as string)
-  const savedAtById = new Map(saved.map((s) => [s.playbook_id as string, s.created_at as string]))
 
   const { data: rows, error: pErr } = await db
     .from('playbooks')
@@ -51,7 +49,6 @@ export async function getSavedPlaybooks(db: SupabaseClient): Promise<SavedPlaybo
       const row = byId.get(id) as Record<string, unknown>
       const jtbd = row.jtbd as { slug: string; title: string }
       return {
-        savedAt: savedAtById.get(id)!,
         jtbd: { slug: jtbd.slug, title: jtbd.title },
         playbook: mapPlaybookRow(row),
       }
