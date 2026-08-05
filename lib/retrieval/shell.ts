@@ -80,6 +80,41 @@ export async function getShellNav(
   return { bands: groupBandCounts(jtbds), chats, pendingProposals }
 }
 
+/** Pulls the citation ids off one message's `citations` column, tolerating
+ *  anything the JSONB column might actually contain: null, a non-array value,
+ *  or non-string entries mixed into an otherwise valid array. */
+function citationIds(citations: unknown): string[] {
+  return Array.isArray(citations)
+    ? citations.filter((v): v is string => typeof v === 'string')
+    : []
+}
+
+/**
+ * Turns stored messages into rendered Turns, re-deriving each one's valid
+ * citation ids from `slugById`. The caller restricts `slugById` to ids that
+ * still resolve to a published playbook, so filtering against it here is what
+ * makes a citation to something since unpublished, quarantined, or deleted
+ * quietly stop being a link on reload — the same rule the live chat path
+ * follows. Pulled out of `getChatWithMessages` so this citation-integrity
+ * logic is testable without a database.
+ */
+export function buildTurns(
+  messages: { role: string; content: string; citations: unknown }[],
+  slugById: Record<string, string>,
+): Turn[] {
+  return messages.map((m) => {
+    const ids = citationIds(m.citations)
+    // Only ids that still resolve to a published playbook stay valid.
+    const validIds = ids.filter((id) => slugById[id])
+    return {
+      role: m.role as 'user' | 'assistant',
+      content: m.content,
+      validIds,
+      slugById,
+    }
+  })
+}
+
 /**
  * One conversation and its turns, oldest first. Returns null when the id does
  * not resolve under RLS — a chat belonging to another org is indistinguishable
@@ -109,13 +144,7 @@ export async function getChatWithMessages(
   if (error) throw new Error(`getChatWithMessages: ${error.message}`)
   const messages = rows ?? []
 
-  const citedIds = [
-    ...new Set(
-      messages.flatMap((m) =>
-        Array.isArray(m.citations) ? (m.citations as unknown[]).filter((v): v is string => typeof v === 'string') : [],
-      ),
-    ),
-  ]
+  const citedIds = [...new Set(messages.flatMap((m) => citationIds(m.citations)))]
 
   const slugById: Record<string, string> = {}
   if (citedIds.length) {
@@ -132,19 +161,10 @@ export async function getChatWithMessages(
     }
   }
 
-  const turns: Turn[] = messages.map((m) => {
-    const ids = Array.isArray(m.citations)
-      ? (m.citations as unknown[]).filter((v): v is string => typeof v === 'string')
-      : []
-    // Only ids that still resolve to a published playbook stay valid.
-    const validIds = ids.filter((id) => slugById[id])
-    return {
-      role: m.role as 'user' | 'assistant',
-      content: m.content as string,
-      validIds,
-      slugById,
-    }
-  })
+  const turns = buildTurns(
+    messages.map((m) => ({ role: m.role as string, content: m.content as string, citations: m.citations })),
+    slugById,
+  )
 
   return { title: chat.title as string | null, turns }
 }
