@@ -1,8 +1,6 @@
 'use client'
 
 import { useActionState } from 'react'
-import { useRouter } from 'next/navigation'
-import { useEffect } from 'react'
 import { createProject } from '@/app/(app)/projects/actions'
 import type { ActionState } from '@/app/(app)/contribute/actions'
 import { CONTROL, Field } from '@/components/PlaybookForm'
@@ -10,13 +8,7 @@ import { defaultValueOf } from '@/lib/form-values'
 
 export function ProjectForm() {
   const [state, action, pending] = useActionState<ActionState, FormData>(createProject, {})
-  const router = useRouter()
   const dv = (name: string) => defaultValueOf(state.values, name)
-
-  // createProject returns the new project's id in `ok` on success.
-  useEffect(() => {
-    if (state.ok && !state.error) router.push(`/projects/${state.ok}`)
-  }, [state.ok, state.error, router])
 
   return (
     <form action={action} className="flex flex-col gap-5">

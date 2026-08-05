@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { addTask, completeTask, resuggest } from '@/app/(app)/projects/actions'
 import type { ActionState } from '@/app/(app)/contribute/actions'
 import { CONTROL } from '@/components/PlaybookForm'
+import { defaultValueOf } from '@/lib/form-values'
 import type { ProjectTaskView } from '@/lib/projects/types'
 
 function TaskRow({ task, projectId }: { task: ProjectTaskView; projectId: string }) {
@@ -63,6 +64,7 @@ function AddTask({ projectId }: { projectId: string }) {
         name="title"
         placeholder="Add your own step…"
         aria-label="Add your own step"
+        defaultValue={defaultValueOf(state.values, 'title')}
         className={`flex-1 ${CONTROL}`}
       />
       <button
