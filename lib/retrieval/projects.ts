@@ -85,7 +85,7 @@ export function attachUpdates(
  *  table. `42P01` (Postgres' own undefined_table) shows up if the relation
  *  vanishes after PostgREST already resolved it — a rollback during
  *  cache-reload lag. Matched on these stable codes, not on message text. */
-function isMissingRelationError(code: string | null | undefined): boolean {
+export function isMissingRelationError(code: string | null | undefined): boolean {
   return code === 'PGRST205' || code === '42P01'
 }
 

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { STAGE_GROUP_OPTIONS } from '@/lib/contribute/category-form'
 import { getJtbdList } from '@/lib/retrieval/jtbd'
+import { isMissingRelationError } from '@/lib/retrieval/projects'
 import { createServiceClient } from '@/lib/supabase/service'
 import type { Turn } from '@/lib/chat-turn'
 
@@ -14,6 +15,7 @@ export type ShellNav = {
   projects: ProjectSummary[]
   /** Always 0 for non-admins — the count is never fetched for them. */
   pendingProposals: number
+  savedPlaybookCount: number
 }
 
 /** How many recent conversations the sidebar lists. */
@@ -69,6 +71,41 @@ async function getActiveProjects(db: SupabaseClient): Promise<ProjectSummary[]> 
   return (data ?? []).map((r) => ({ id: r.id as string, goal: r.goal as string }))
 }
 
+/** How many playbooks the signed-in founder has bookmarked. RLS scopes
+ *  `saved_playbooks` to `profile_id = auth.uid()`, so this is personal, not
+ *  org-wide, unlike every other count on this nav.
+ *
+ *  Deliberately `.select(..., { count: 'exact' }).limit(0)` rather than
+ *  `head: true`: a HEAD request never carries a response body, and
+ *  postgrest-js's error parsing does `JSON.parse` on that empty body and
+ *  falls back — on *any* parse failure — to reporting `status: 204,
+ *  error: null`. That silently turns every HEAD failure into a false
+ *  success, and for a real (non-404) failure the same fallback still
+ *  produces an `error` with no `code`, which would fail the
+ *  isMissingRelationError check below and throw an empty, undebuggable
+ *  message. `.limit(0)` gets the same "count with no rows" result over a
+ *  normal response, so real error codes survive.
+ *
+ *  Stays tolerant of a missing `saved_playbooks` relation (PGRST205/42P01)
+ *  rather than throwing, even though the migration is applied on the
+ *  primary database: this call sits inside getShellNav's Promise.all, so an
+ *  unhandled error here would degrade the *entire* sidebar — bands, chats,
+ *  projects, everything — not just the saved count, and a fresh database or
+ *  migrations applied out of order can still land in that window. See
+ *  isMissingRelationError in lib/retrieval/projects.ts for the two codes
+ *  this tolerates and why. Any other error still throws. */
+async function getSavedPlaybookCount(db: SupabaseClient): Promise<number> {
+  const { count, error } = await db
+    .from('saved_playbooks')
+    .select('id', { count: 'exact' })
+    .limit(0)
+  if (error) {
+    if (isMissingRelationError(error.code)) return 0
+    throw new Error(`getSavedPlaybookCount: ${error.message}`)
+  }
+  return count ?? 0
+}
+
 /**
  * Everything the sidebar renders, in one batch.
  *
@@ -79,10 +116,11 @@ export async function getShellNav(
   db: SupabaseClient,
   opts: { admin: boolean },
 ): Promise<ShellNav> {
-  const [jtbds, chats, projects] = await Promise.all([
+  const [jtbds, chats, projects, savedPlaybookCount] = await Promise.all([
     getJtbdList(db),
     getRecentChats(db),
     getActiveProjects(db),
+    getSavedPlaybookCount(db),
   ])
 
   let pendingProposals = 0
@@ -90,15 +128,20 @@ export async function getShellNav(
     // RLS on jtbd exposes a proposal only to whoever filed it, so an owner
     // counting through the request client would see only their own. The caller
     // has already passed isAdmin before setting this flag.
+    //
+    // `.limit(0)` rather than `head: true` — see getSavedPlaybookCount above
+    // for why a HEAD request's bodyless response makes postgrest-js mask
+    // real error codes.
     const { count, error } = await createServiceClient()
       .from('jtbd')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
       .eq('status', 'proposed')
+      .limit(0)
     if (error) throw new Error(`getPendingProposalCount: ${error.message}`)
     pendingProposals = count ?? 0
   }
 
-  return { bands: groupBandCounts(jtbds), chats, projects, pendingProposals }
+  return { bands: groupBandCounts(jtbds), chats, projects, pendingProposals, savedPlaybookCount }
 }
 
 /** Pulls the citation ids off one message's `citations` column, tolerating

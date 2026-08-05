@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { ConfidenceBadge } from './ConfidenceBadge'
+import { SaveButton } from './SaveButton'
 import type { PlaybookWithRelations } from '@/lib/types'
 
 function Field({ label, value }: { label: string; value: string | null }) {
@@ -16,20 +17,32 @@ function Field({ label, value }: { label: string; value: string | null }) {
   )
 }
 
-export function PlaybookCard({ playbook }: { playbook: PlaybookWithRelations }) {
+export function PlaybookCard({
+  playbook,
+  saved,
+}: {
+  playbook: PlaybookWithRelations
+  saved: boolean
+}) {
   const [open, setOpen] = useState(false)
 
   return (
-    <article className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5">
-      <button onClick={() => setOpen(!open)} className="w-full text-left">
-        <div className="flex flex-wrap items-center gap-2">
-          <ConfidenceBadge level={playbook.confidence} />
-          <span className="font-[family-name:var(--font-space-mono)] text-xs text-[var(--ink-muted)]">
-            {playbook.contributor?.name ?? 'Unknown'} · {playbook.company_slug ?? '—'}
-          </span>
-        </div>
-        <h4 className="mt-2 text-lg font-semibold">{playbook.one_sentence}</h4>
-      </button>
+    <article
+      className="rounded-lg border p-5"
+      style={{ borderColor: 'var(--border)', background: 'var(--surface)', borderLeft: '3px solid var(--biloba)' }}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <button onClick={() => setOpen(!open)} className="flex-1 text-left">
+          <div className="flex flex-wrap items-center gap-2">
+            <ConfidenceBadge level={playbook.confidence} />
+            <span className="font-[family-name:var(--font-space-mono)] text-xs text-[var(--ink-muted)]">
+              {playbook.contributor?.name ?? 'Unknown'} · {playbook.company_slug ?? '—'}
+            </span>
+          </div>
+          <h4 className="mt-2 text-lg font-semibold">{playbook.one_sentence}</h4>
+        </button>
+        <SaveButton playbookId={playbook.id} saved={saved} />
+      </div>
 
       {open && (
         <div className="mt-4 border-t border-[var(--border)] pt-2">

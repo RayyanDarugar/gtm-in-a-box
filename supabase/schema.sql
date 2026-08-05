@@ -231,6 +231,18 @@ create table task_updates (
 );
 create index task_updates_task_idx on task_updates (task_id, created_at);
 
+-- A bookmark: one founder saving one playbook for later. Personal, not
+-- org-scoped — two people at the same org can save different things, same
+-- as nobody else's chats show up in your sidebar.
+create table saved_playbooks (
+  id          uuid primary key default gen_random_uuid(),
+  profile_id  uuid not null references profiles(id) on delete cascade,
+  playbook_id uuid not null references playbooks(id) on delete cascade,
+  created_at  timestamptz not null default now(),
+  unique (profile_id, playbook_id)
+);
+create index saved_playbooks_profile_idx on saved_playbooks (profile_id, created_at desc);
+
 -- ---------- row level security ----------
 alter table jtbd             enable row level security;
 alter table motions          enable row level security;
@@ -258,6 +270,7 @@ alter table messages         enable row level security;
 alter table projects         enable row level security;
 alter table project_tasks    enable row level security;
 alter table task_updates     enable row level security;
+alter table saved_playbooks  enable row level security;
 
 create function current_org_id() returns uuid
   language sql stable security definer set search_path = public as $$
@@ -311,6 +324,9 @@ create policy own_task_updates_insert on task_updates for insert to authenticate
     join projects p on p.id = t.project_id
     where p.org_id = current_org_id()
   ));
+
+create policy own_saved_playbooks on saved_playbooks for all to authenticated
+  using (profile_id = auth.uid()) with check (profile_id = auth.uid());
 
 create policy propose_jtbd on jtbd for insert to authenticated
   with check (status = 'proposed' and proposed_by = auth.uid());
