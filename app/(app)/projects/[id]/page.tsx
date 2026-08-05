@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
-import { getProjectWithTasks, type ProjectWithTasks } from '@/lib/retrieval/projects'
+import { getProjectWithTasks, type ProjectDetail } from '@/lib/retrieval/projects'
 import { ProjectBoard } from '@/components/ProjectBoard'
 
 // completeTask and resuggest, hosted by this page, both call suggestTasks —
@@ -17,7 +17,7 @@ export default async function ProjectPage({
   const { id } = await params
   const supabase = await createServerClient()
 
-  let data: ProjectWithTasks | null
+  let data: ProjectDetail | null
   try {
     data = await getProjectWithTasks(supabase, id)
   } catch {

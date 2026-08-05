@@ -1,7 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Project, ProjectTaskView } from '@/lib/projects/types'
+import type { Project, ProjectTaskDetail, ProjectTaskView, TaskUpdate } from '@/lib/projects/types'
 
+/** Projects with their tasks, no progress logs. Used by the list page, which
+ *  renders only counts. */
 export type ProjectWithTasks = { project: Project; tasks: ProjectTaskView[] }
+
+/** One project with its tasks and each task's log. Used by the detail page. */
+export type ProjectDetail = { project: Project; tasks: ProjectTaskDetail[] }
 
 /** One past the highest existing order, never lower than 0. Using the count
  *  instead would collide whenever a task has been deleted. */
@@ -60,13 +65,27 @@ export async function getProjects(db: SupabaseClient): Promise<ProjectWithTasks[
   }))
 }
 
-/** One project and its tasks, or null when the id does not resolve under RLS —
- *  another org's project is indistinguishable from one that does not exist,
- *  which is the correct thing to leak. Throws on a query error. */
+/** Attach each update to its task, oldest first. A task with no updates gets
+ *  an empty array rather than undefined, so callers never branch on it. */
+export function attachUpdates(
+  tasks: ProjectTaskView[],
+  updates: TaskUpdate[],
+): ProjectTaskDetail[] {
+  const byTask = new Map<string, TaskUpdate[]>()
+  for (const u of updates) {
+    byTask.set(u.task_id, [...(byTask.get(u.task_id) ?? []), u])
+  }
+  return tasks.map((t) => ({ ...t, updates: byTask.get(t.id) ?? [] }))
+}
+
+/** One project and its tasks, each carrying its progress log, or null when
+ *  the id does not resolve under RLS — another org's project is
+ *  indistinguishable from one that does not exist, which is the correct
+ *  thing to leak. Throws on a query error. */
 export async function getProjectWithTasks(
   db: SupabaseClient,
   id: string,
-): Promise<ProjectWithTasks | null> {
+): Promise<ProjectDetail | null> {
   const { data: project, error } = await db
     .from('projects').select('*').eq('id', id).maybeSingle()
   if (error) throw new Error(`getProjectWithTasks: ${error.message}`)
@@ -79,8 +98,20 @@ export async function getProjectWithTasks(
     .order('sort_order')
   if (tErr) throw new Error(`getProjectWithTasks: ${tErr.message}`)
 
+  const taskViews = (tasks ?? []).map((r) => mapTask(r as Record<string, unknown>))
+  if (!taskViews.length) {
+    return { project: project as unknown as Project, tasks: [] }
+  }
+
+  const { data: updateRows, error: uErr } = await db
+    .from('task_updates')
+    .select('id, task_id, body, created_by, created_at')
+    .in('task_id', taskViews.map((t) => t.id))
+    .order('created_at', { ascending: true })
+  if (uErr) throw new Error(`getProjectWithTasks: ${uErr.message}`)
+
   return {
     project: project as unknown as Project,
-    tasks: (tasks ?? []).map((r) => mapTask(r as Record<string, unknown>)),
+    tasks: attachUpdates(taskViews, (updateRows ?? []) as unknown as TaskUpdate[]),
   }
 }

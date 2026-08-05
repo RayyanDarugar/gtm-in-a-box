@@ -68,6 +68,25 @@ async function suggestTasks(args: {
  * order. Returns the insert error's message, or `null` on success — including
  * when there is nothing to insert. Shared by every call site so the row
  * shape (and its error handling) cannot drift between them.
+ *
+ * Uses the no-target `upsert(..., { ignoreDuplicates: true })` form rather
+ * than a plain `.insert()`. `suggestTasks` reads the board, calls the model,
+ * then inserts — a ten-to-twenty-second window in which two clicks (or a
+ * click racing `completeTask`'s re-suggestion) can both decide to suggest the
+ * same job. `project_tasks_unique_job` (a *partial* unique index on
+ * `(project_id, jtbd_id) where jtbd_id is not null`) exists to catch that,
+ * but a plain `.insert()` against it fails the **whole batch** on one
+ * collision, losing the genuinely new rows alongside it and surfacing raw
+ * Postgres text to the founder.
+ *
+ * `.upsert(rows, { onConflict: 'project_id,jtbd_id' })` will NOT work here:
+ * Postgres only infers a partial index as an ON CONFLICT target when the
+ * inference clause repeats the index's `where` predicate exactly, so a plain
+ * column-list target raises "no unique or exclusion constraint matching the
+ * ON CONFLICT specification". The no-target form — omit `onConflict`
+ * entirely — asks PostgREST for `ON CONFLICT DO NOTHING` with no target,
+ * which matches the collision against whichever constraint it violates.
+ * A conflict then lands as a silently-skipped row, not an error.
  */
 async function insertSuggestions(
   supabase: Awaited<ReturnType<typeof createServerClient>>,
@@ -76,7 +95,7 @@ async function insertSuggestions(
   baseSortOrder: number,
 ): Promise<string | null> {
   if (!suggested.length) return null
-  const { error } = await supabase.from('project_tasks').insert(
+  const { error } = await supabase.from('project_tasks').upsert(
     suggested.map((s, i) => ({
       project_id: projectId,
       title: s.title,
@@ -85,6 +104,7 @@ async function insertSuggestions(
       source: 'suggested' as const,
       sort_order: baseSortOrder + i,
     })),
+    { ignoreDuplicates: true },
   )
   return error ? error.message : null
 }
@@ -282,4 +302,88 @@ export async function resuggest(_prev: ActionState, formData: FormData): Promise
   return {
     ok: added ? `Added ${added} suggestion${added === 1 ? '' : 's'}.` : 'Nothing new to suggest right now.',
   }
+}
+
+/** Mark a task started. Deliberately does not trigger re-suggestion — the loop
+ *  reconsiders on progress, and starting is intent rather than progress. */
+export async function startTask(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const taskId = String(formData.get('task_id') ?? '').trim()
+  const projectId = String(formData.get('project_id') ?? '').trim()
+  if (!taskId || !projectId) return { error: 'Missing task. Reload the page.' }
+
+  try {
+    const supabase = await createServerClient()
+    const { data, error } = await supabase
+      .from('project_tasks')
+      .update({ status: 'active' })
+      .eq('id', taskId)
+      .eq('project_id', projectId)
+      .eq('status', 'todo')
+      .select('id')
+    if (error) return { error: 'Could not start that task. Try again.' }
+    if (!data?.length) return { error: 'That task is no longer there. Reload the page.' }
+  } catch {
+    return { error: 'Something went wrong. Try again.' }
+  }
+
+  revalidatePath(`/projects/${projectId}`, 'layout')
+  return { ok: 'Started.' }
+}
+
+/** Append an entry to a task's log. Append-only: nothing is ever edited. */
+export async function addUpdate(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const values = submittedValues(formData)
+  const taskId = String(formData.get('task_id') ?? '').trim()
+  const projectId = String(formData.get('project_id') ?? '').trim()
+  const body = String(formData.get('body') ?? '').trim()
+  if (!taskId || !projectId) return { error: 'Missing task. Reload the page.', values }
+  if (!body) {
+    return { error: 'Some fields need attention.', fieldErrors: { body: 'Write what happened.' }, values }
+  }
+
+  try {
+    const supabase = await createServerClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { ...EXPIRED, values }
+
+    // RLS scopes task_updates through project_tasks -> projects -> org, so a
+    // forged task_id from another org is rejected by the policy, not by us.
+    const { error } = await supabase
+      .from('task_updates')
+      .insert({ task_id: taskId, body, created_by: user.id })
+    if (error) return { error: 'Could not save that update. Try again.', values }
+  } catch {
+    return { error: 'Something went wrong. Try again.', values }
+  }
+
+  revalidatePath(`/projects/${projectId}`, 'layout')
+  return { ok: 'Added.' }
+}
+
+/** Remove a task. Its updates cascade. This exists because a duplicate row was
+ *  once unremovable from the UI, which turned a transient bug into permanent
+ *  damage. */
+export async function deleteTask(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const taskId = String(formData.get('task_id') ?? '').trim()
+  const projectId = String(formData.get('project_id') ?? '').trim()
+  if (!taskId || !projectId) return { error: 'Missing task. Reload the page.' }
+
+  try {
+    const supabase = await createServerClient()
+    const { data, error } = await supabase
+      .from('project_tasks')
+      .delete()
+      .eq('id', taskId)
+      .eq('project_id', projectId)
+      .select('id')
+    if (error) return { error: 'Could not remove that task. Try again.' }
+    // A delete that matched nothing returns success with zero rows under RLS,
+    // so a zero-row result must not be reported as a removal.
+    if (!data?.length) return { error: 'That task is no longer there. Reload the page.' }
+  } catch {
+    return { error: 'Something went wrong. Try again.' }
+  }
+
+  revalidatePath(`/projects/${projectId}`, 'layout')
+  return { ok: 'Removed.' }
 }
