@@ -10,10 +10,12 @@ export function ChatPane({
   chatId,
   onChatId,
   initialTurns = [],
+  onBusyChange,
 }: {
   chatId: string | null
   onChatId: (id: string) => void
   initialTurns?: Turn[]
+  onBusyChange?: (busy: boolean) => void
 }) {
   const [turns, setTurns] = useState<Turn[]>(initialTurns)
   const [input, setInput] = useState('')
@@ -28,6 +30,7 @@ export function ChatPane({
     setInput('')
     setError(null)
     setBusy(true)
+    onBusyChange?.(true)
     setTurns((t) => [
       ...t,
       { role: 'user', content: question, validIds: [], slugById: {} },
@@ -88,6 +91,7 @@ export function ChatPane({
       setTurns((t) => t.slice(0, -1))
     } finally {
       setBusy(false)
+      onBusyChange?.(false)
     }
   }
 

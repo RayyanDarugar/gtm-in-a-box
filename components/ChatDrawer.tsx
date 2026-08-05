@@ -1,12 +1,20 @@
 'use client'
 
 import { useState } from 'react'
+import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { ChatPane } from './ChatPane'
 
 export function ChatDrawer() {
+  const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [chatId, setChatId] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  // Do not render the drawer on /chats routes; the full-screen page is the chat
+  if (pathname.startsWith('/chats')) {
+    return null
+  }
 
   if (!open) {
     return (
@@ -26,13 +34,16 @@ export function ChatDrawer() {
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2">
         {/* The drawer and the full screen address the same conversation, so
             opening it full-screen continues rather than restarts. */}
-        <Link
-          href={chatId ? `/chats/${chatId}` : '/chats'}
-          className="text-sm underline"
-          onClick={() => setOpen(false)}
-        >
-          Open full screen ↗
-        </Link>
+        {busy ? (
+          <span className="text-sm text-[var(--ink-muted)]">Answering…</span>
+        ) : (
+          <Link
+            href={chatId ? `/chats/${chatId}` : '/chats'}
+            className="text-sm underline"
+          >
+            Open full screen ↗
+          </Link>
+        )}
         <button
           type="button"
           onClick={() => setOpen(false)}
@@ -43,7 +54,7 @@ export function ChatDrawer() {
         </button>
       </div>
       <div className="min-h-0 flex-1">
-        <ChatPane chatId={chatId} onChatId={setChatId} />
+        <ChatPane chatId={chatId} onChatId={setChatId} onBusyChange={setBusy} />
       </div>
     </aside>
   )
