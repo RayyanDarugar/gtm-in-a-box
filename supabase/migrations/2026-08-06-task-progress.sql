@@ -1,3 +1,11 @@
+-- This is the only migration in the repo that deletes rows, so the delete and
+-- the index that closes the race it exposes must land together or not at
+-- all: without an explicit transaction, a client that doesn't wrap pasted
+-- SQL implicitly (psql without -1, unlike the Supabase SQL editor) can
+-- commit the delete, then fail the create unique index on a fresh collision
+-- inserted in between, leaving the database deduplicated but unprotected.
+begin;
+
 -- 1. Remove existing duplicate suggested tasks, keeping the earliest of each
 --    (project_id, jtbd_id) group. Tie-broken by id so the result is
 --    deterministic even if two rows share a created_at to the microsecond.
@@ -33,14 +41,23 @@ create index task_updates_task_idx on task_updates (task_id, created_at);
 
 alter table task_updates enable row level security;
 
-create policy own_task_updates on task_updates for all to authenticated
+-- select and insert only: no update or delete policy, so the append-only
+-- invariant in the comment above is enforced by the database, not just
+-- convention. Task deletion still cascades — FK-triggered cascade deletes
+-- bypass row security entirely, so removing a project_tasks row removes its
+-- task_updates rows regardless of this policy.
+create policy own_task_updates_select on task_updates for select to authenticated
   using (task_id in (
     select t.id from project_tasks t
     join projects p on p.id = t.project_id
     where p.org_id = current_org_id()
-  ))
+  ));
+
+create policy own_task_updates_insert on task_updates for insert to authenticated
   with check (task_id in (
     select t.id from project_tasks t
     join projects p on p.id = t.project_id
     where p.org_id = current_org_id()
   ));
+
+commit;

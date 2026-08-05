@@ -294,12 +294,18 @@ create policy own_project_tasks on project_tasks for all to authenticated
   using (project_id in (select id from projects where org_id = current_org_id()))
   with check (project_id in (select id from projects where org_id = current_org_id()));
 
-create policy own_task_updates on task_updates for all to authenticated
+-- select and insert only: no update or delete policy, so the append-only
+-- invariant on task_updates is enforced by the database, not just
+-- convention. Task deletion still cascades — FK-triggered cascade deletes
+-- bypass row security entirely.
+create policy own_task_updates_select on task_updates for select to authenticated
   using (task_id in (
     select t.id from project_tasks t
     join projects p on p.id = t.project_id
     where p.org_id = current_org_id()
-  ))
+  ));
+
+create policy own_task_updates_insert on task_updates for insert to authenticated
   with check (task_id in (
     select t.id from project_tasks t
     join projects p on p.id = t.project_id
