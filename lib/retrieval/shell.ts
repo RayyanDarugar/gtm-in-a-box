@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { STAGE_GROUP_OPTIONS } from '@/lib/contribute/category-form'
 import { getJtbdList } from '@/lib/retrieval/jtbd'
 import { createServiceClient } from '@/lib/supabase/service'
+import type { Turn } from '@/lib/chat-turn'
 
 export type BandCount = { band: string; count: number }
 export type ChatSummary = { id: string; title: string | null }
@@ -77,4 +78,73 @@ export async function getShellNav(
   }
 
   return { bands: groupBandCounts(jtbds), chats, pendingProposals }
+}
+
+/**
+ * One conversation and its turns, oldest first. Returns null when the id does
+ * not resolve under RLS — a chat belonging to another org is indistinguishable
+ * from one that does not exist, which is the correct thing to leak.
+ *
+ * Citations survive a reload. `messages.citations` already stores the playbook
+ * ids that were injected for each answer, so the ids are re-validated here and
+ * their category slugs looked up to rebuild the links. Restricting that lookup
+ * to published playbooks means a citation to something since unpublished or
+ * quarantined quietly stops being a link, which is the same rule the live path
+ * follows.
+ */
+export async function getChatWithMessages(
+  db: SupabaseClient,
+  chatId: string,
+): Promise<{ title: string | null; turns: Turn[] } | null> {
+  const { data: chat, error: chatErr } = await db
+    .from('chats').select('id, title').eq('id', chatId).maybeSingle()
+  if (chatErr) throw new Error(`getChatWithMessages: ${chatErr.message}`)
+  if (!chat) return null
+
+  const { data: rows, error } = await db
+    .from('messages')
+    .select('role, content, citations')
+    .eq('chat_id', chatId)
+    .order('created_at', { ascending: true })
+  if (error) throw new Error(`getChatWithMessages: ${error.message}`)
+  const messages = rows ?? []
+
+  const citedIds = [
+    ...new Set(
+      messages.flatMap((m) =>
+        Array.isArray(m.citations) ? (m.citations as unknown[]).filter((v): v is string => typeof v === 'string') : [],
+      ),
+    ),
+  ]
+
+  const slugById: Record<string, string> = {}
+  if (citedIds.length) {
+    const { data: pbs, error: pbErr } = await db
+      .from('playbooks')
+      .select('id, jtbd ( slug )')
+      .in('id', citedIds)
+      .eq('status', 'published')
+    if (pbErr) throw new Error(`getChatWithMessages: ${pbErr.message}`)
+    for (const row of pbs ?? []) {
+      const rec = row as Record<string, unknown>
+      const slug = (rec.jtbd as { slug: string } | null)?.slug
+      if (slug) slugById[rec.id as string] = slug
+    }
+  }
+
+  const turns: Turn[] = messages.map((m) => {
+    const ids = Array.isArray(m.citations)
+      ? (m.citations as unknown[]).filter((v): v is string => typeof v === 'string')
+      : []
+    // Only ids that still resolve to a published playbook stay valid.
+    const validIds = ids.filter((id) => slugById[id])
+    return {
+      role: m.role as 'user' | 'assistant',
+      content: m.content as string,
+      validIds,
+      slugById,
+    }
+  })
+
+  return { title: chat.title as string | null, turns }
 }

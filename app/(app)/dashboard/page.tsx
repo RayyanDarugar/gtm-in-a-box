@@ -2,7 +2,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { getJtbdList, type JtbdSummary } from '@/lib/retrieval/jtbd'
 import { getPlaybookSearchIndex, type PlaybookSearchRow } from '@/lib/retrieval/search'
 import { LibrarySearch } from '@/components/LibrarySearch'
-import { ChatPane } from '@/components/ChatPane'
+import { ChatScreen } from '@/components/ChatScreen'
 import { SuggestionCards } from '@/components/SuggestionCards'
 
 export default async function DashboardPage() {
@@ -53,7 +53,7 @@ export default async function DashboardPage() {
 
         {/* one-third: chat */}
         <div className="lg:sticky lg:top-6 lg:h-[calc(100vh-3rem)]">
-          <ChatPane />
+          <ChatScreen initialChatId={null} initialTurns={[]} />
         </div>
       </div>
     </main>

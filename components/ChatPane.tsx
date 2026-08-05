@@ -1,21 +1,24 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { CitedText } from './CitedText'
+import type { Turn } from '@/lib/chat-turn'
 
-type Turn = {
-  role: 'user' | 'assistant'
-  content: string
-  validIds: string[]
-  slugById: Record<string, string>
-}
+export type { Turn }
 
-export function ChatPane() {
-  const [turns, setTurns] = useState<Turn[]>([])
+export function ChatPane({
+  chatId,
+  onChatId,
+  initialTurns = [],
+}: {
+  chatId: string | null
+  onChatId: (id: string) => void
+  initialTurns?: Turn[]
+}) {
+  const [turns, setTurns] = useState<Turn[]>(initialTurns)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const chatId = useRef<string | null>(null)
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
@@ -35,7 +38,7 @@ export function ChatPane() {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chatId: chatId.current, question }),
+        body: JSON.stringify({ chatId, question }),
       })
 
       if (!res.ok || !res.body) {
@@ -43,7 +46,8 @@ export function ChatPane() {
         throw new Error(j.error ?? 'Something went wrong.')
       }
 
-      chatId.current = res.headers.get('X-Chat-Id') ?? chatId.current
+      const returned = res.headers.get('X-Chat-Id')
+      if (returned && returned !== chatId) onChatId(returned)
       const pairs = (res.headers.get('X-Injected-Playbooks') ?? '')
         .split(',')
         .filter(Boolean)
