@@ -86,9 +86,16 @@ export async function approveProposal(
 
     // Scoped to `proposed` so a stale form can never re-sort a live category,
     // and `.select()` so a zero-row update is not mistaken for success.
+    // proposal_rationale is cleared: it was written for the owner's review, and
+    // getJtbdList/getJtbdBySlug select *, so leaving it would ship a founder's
+    // private reasoning to every tenant's client payload.
     const { data: updated, error } = await gate.admin
       .from('jtbd')
-      .update({ status: PUBLISHED_JTBD_FILTER, sort_order: sortOrder })
+      .update({
+        status: PUBLISHED_JTBD_FILTER,
+        sort_order: sortOrder,
+        proposal_rationale: null,
+      })
       .eq('id', id)
       .eq('status', PROPOSED_STATUS)
       .select('title')

@@ -119,6 +119,11 @@ create index profiles_org_idx on profiles (org_id);
 alter table jtbd add column proposed_by uuid references profiles(id) on delete set null;
 create index jtbd_status_idx on jtbd (status);
 
+-- Kept apart from guide_md on purpose: guide_md is the public guide rendered on
+-- the library card and injected into every brief, so a proposer's private
+-- reasoning must never land in it. Cleared when a proposal is approved.
+alter table jtbd add column proposal_rationale text;
+
 alter table playbooks add column created_by uuid references profiles(id) on delete set null;
 create index playbooks_created_by_idx on playbooks (created_by);
 

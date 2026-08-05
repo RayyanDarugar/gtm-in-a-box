@@ -80,9 +80,7 @@ export default async function AdminProposalsPage() {
       title: r.title,
       so_that: r.so_that,
       stage_group: r.stage_group,
-      // The proposal form stores its "why doesn't an existing category cover
-      // this?" answer in guide_md.
-      rationale: r.guide_md,
+      rationale: r.proposal_rationale,
       proposer: r.proposed_by ? (proposerById.get(r.proposed_by) ?? null) : null,
     }))
 

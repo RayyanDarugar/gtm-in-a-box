@@ -131,6 +131,9 @@ export async function getPlaybooksForJtbd(
 export interface JtbdProposal extends Jtbd {
   status: string
   proposed_by: string | null
+  /** Why the proposer thinks an existing category does not cover this. Owner-
+   *  facing only, and cleared on approval — never the public `guide_md`. */
+  proposal_rationale: string | null
 }
 
 /** Proposals only. Used by the owner-gated review screen. */

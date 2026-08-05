@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createServerClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
 import { normalizeName } from '@/lib/import/normalize'
 import { parsePlaybookForm, preparePlaybook } from '@/lib/contribute/playbook-form'
 import { parseCategoryForm, prepareProposal } from '@/lib/contribute/category-form'
@@ -229,7 +230,12 @@ export async function proposeCategory(
 
     const proposal = prepareProposal(parsed.value, user.id)
 
-    const { data: clash } = await supabase
+    // Service client, deliberately. RLS on jtbd exposes a proposal only to the
+    // person who filed it, so on the request client a second founder proposing
+    // the same category sees no clash, hits the slug unique constraint, and
+    // gets a generic error that retrying can never clear. Only slug, title, and
+    // status are read, and only to choose which message to show.
+    const { data: clash } = await createServiceClient()
       .from('jtbd').select('id, title, status').eq('slug', proposal.slug).maybeSingle()
     if (clash) {
       return clash.status === 'published'

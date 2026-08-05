@@ -80,4 +80,15 @@ describe('prepareProposal', () => {
     if (!r.ok) throw new Error('fixture failed')
     expect(prepareProposal(r.value, 'u1').sort_order).toBeGreaterThan(900)
   })
+
+  // guide_md is the PUBLIC guide: rendered on the library card and injected
+  // into every generated brief. The rationale is written for the owner's eyes
+  // during review, so approving must never turn it into published guidance.
+  it('keeps the rationale out of the public guide field', () => {
+    const r = parseCategoryForm(fd([...OK, ['rationale', 'we got burned on this before']]))
+    if (!r.ok) throw new Error('fixture failed')
+    const proposal = prepareProposal(r.value, 'u1')
+    expect(proposal.proposal_rationale).toBe('we got burned on this before')
+    expect(proposal).not.toHaveProperty('guide_md')
+  })
 })

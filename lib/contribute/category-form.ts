@@ -61,6 +61,9 @@ export function prepareProposal(input: CategoryFormInput, userId: string) {
     sort_order: PROPOSAL_SORT_ORDER,
     status: 'proposed' as const,
     proposed_by: userId,
-    guide_md: input.rationale,
+    // NOT guide_md: that is the public guide rendered on the library card and
+    // injected into every brief, so approving would publish the proposer's
+    // private reasoning to every tenant.
+    proposal_rationale: input.rationale,
   }
 }
