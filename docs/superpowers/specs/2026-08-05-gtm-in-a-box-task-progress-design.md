@@ -61,21 +61,31 @@ create index task_updates_task_idx on task_updates (task_id, created_at);
 
 Append-only by design. An entry is never edited or overwritten — the history is the point, and "what I thought last week" is the part worth keeping when this is written up later.
 
-**RLS** scoped through the ownership chain, matching `own_project_tasks`:
+**RLS** scoped through the ownership chain, and deliberately narrower than the
+`for all` policies elsewhere in this schema. Select and insert only: no update
+or delete policy exists, so append-only is enforced by the database rather than
+by convention. A `for all` policy would let any org member rewrite or erase
+history, contradicting the invariant stated above.
 
 ```sql
-create policy own_task_updates on task_updates for all to authenticated
+create policy own_task_updates_select on task_updates for select to authenticated
   using (task_id in (
     select t.id from project_tasks t
     join projects p on p.id = t.project_id
     where p.org_id = current_org_id()
-  ))
+  ));
+
+create policy own_task_updates_insert on task_updates for insert to authenticated
   with check (task_id in (
     select t.id from project_tasks t
     join projects p on p.id = t.project_id
     where p.org_id = current_org_id()
   ));
 ```
+
+Deleting a task still removes its updates: `on delete cascade` runs through
+Postgres's referential-integrity path, which bypasses row security, so no
+delete policy is needed for the cascade to work.
 
 ### 3.2 `active` becomes real
 
