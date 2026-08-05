@@ -3,6 +3,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { getShellNav, type ShellNav } from '@/lib/retrieval/shell'
 import { isAdmin } from '@/lib/contribute/admin'
 import { Sidebar } from '@/components/Sidebar'
+import { ChatDrawer } from '@/components/ChatDrawer'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createServerClient()
@@ -39,6 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="flex h-screen">
       <Sidebar nav={nav} account={{ name, workspace }} isAdmin={admin} />
       <div className="flex-1 overflow-y-auto">{children}</div>
+      <ChatDrawer />
     </div>
   )
 }
