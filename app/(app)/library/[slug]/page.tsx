@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase/server'
 import { getJtbdBySlug, getPlaybooksForJtbd } from '@/lib/retrieval/jtbd'
+import { getSavedPlaybookIds } from '@/lib/retrieval/saved'
 import { BriefPanel } from '@/components/BriefPanel'
 import { PlaybookCard } from '@/components/PlaybookCard'
 import type { Org } from '@/lib/types'
@@ -55,6 +56,15 @@ export default async function LibraryDetailPage({
     )
   }
 
+  // Bookmarks are a nice-to-have on this page, not load-bearing — a failed
+  // lookup just renders every card as unsaved rather than losing the page.
+  let savedIds = new Set<string>()
+  try {
+    savedIds = await getSavedPlaybookIds(supabase)
+  } catch {
+    // fall through with an empty set
+  }
+
   return (
     <main className="mx-auto max-w-4xl p-8">
       <Link href="/dashboard"
@@ -99,7 +109,7 @@ export default async function LibraryDetailPage({
           <div className="flex flex-col gap-4">
             {playbooks.map((p) => (
               <div key={p.id} id={`playbook-${p.id}`}>
-                <PlaybookCard playbook={p} />
+                <PlaybookCard playbook={p} saved={savedIds.has(p.id)} />
               </div>
             ))}
           </div>

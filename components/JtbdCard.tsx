@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ConfidenceBadge } from './ConfidenceBadge'
+import { bandAccent } from '@/lib/brand'
 import type { JtbdSummary } from '@/lib/retrieval/jtbd'
 
 export function JtbdCard({
@@ -17,6 +18,7 @@ export function JtbdCard({
       className="flex flex-col gap-3 rounded-lg border p-5 transition hover:shadow-md"
       style={{
         borderColor: empty ? 'var(--gap)' : 'var(--border)',
+        borderLeft: `3px solid ${empty ? 'var(--gap)' : bandAccent(jtbd.stage_group)}`,
         background: 'var(--surface)',
       }}
     >

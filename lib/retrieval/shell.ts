@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { STAGE_GROUP_OPTIONS } from '@/lib/contribute/category-form'
 import { getJtbdList } from '@/lib/retrieval/jtbd'
+import { isMissingRelationError } from '@/lib/retrieval/projects'
 import { createServiceClient } from '@/lib/supabase/service'
 import type { Turn } from '@/lib/chat-turn'
 
@@ -14,6 +15,7 @@ export type ShellNav = {
   projects: ProjectSummary[]
   /** Always 0 for non-admins — the count is never fetched for them. */
   pendingProposals: number
+  savedPlaybookCount: number
 }
 
 /** How many recent conversations the sidebar lists. */
@@ -69,6 +71,29 @@ async function getActiveProjects(db: SupabaseClient): Promise<ProjectSummary[]> 
   return (data ?? []).map((r) => ({ id: r.id as string, goal: r.goal as string }))
 }
 
+/** How many playbooks the signed-in founder has bookmarked. RLS scopes
+ *  `saved_playbooks` to `profile_id = auth.uid()`, so this is personal, not
+ *  org-wide, unlike every other count on this nav.
+ *
+ *  TEMPORARY, remove once the saved_playbooks migration has been applied
+ *  everywhere: there is necessarily a window between this code merging and
+ *  the owner running that migration by hand, during which saved_playbooks
+ *  does not exist. This call sits inside getShellNav's Promise.all, so an
+ *  unhandled error here would degrade the *entire* sidebar — bands, chats,
+ *  projects, everything — not just the saved count. See
+ *  isMissingRelationError in lib/retrieval/projects.ts for the two codes
+ *  this tolerates and why. Any other error still throws. */
+async function getSavedPlaybookCount(db: SupabaseClient): Promise<number> {
+  const { count, error } = await db
+    .from('saved_playbooks')
+    .select('id', { count: 'exact', head: true })
+  if (error) {
+    if (isMissingRelationError(error.code)) return 0
+    throw new Error(`getSavedPlaybookCount: ${error.message}`)
+  }
+  return count ?? 0
+}
+
 /**
  * Everything the sidebar renders, in one batch.
  *
@@ -79,10 +104,11 @@ export async function getShellNav(
   db: SupabaseClient,
   opts: { admin: boolean },
 ): Promise<ShellNav> {
-  const [jtbds, chats, projects] = await Promise.all([
+  const [jtbds, chats, projects, savedPlaybookCount] = await Promise.all([
     getJtbdList(db),
     getRecentChats(db),
     getActiveProjects(db),
+    getSavedPlaybookCount(db),
   ])
 
   let pendingProposals = 0
@@ -98,7 +124,7 @@ export async function getShellNav(
     pendingProposals = count ?? 0
   }
 
-  return { bands: groupBandCounts(jtbds), chats, projects, pendingProposals }
+  return { bands: groupBandCounts(jtbds), chats, projects, pendingProposals, savedPlaybookCount }
 }
 
 /** Pulls the citation ids off one message's `citations` column, tolerating
