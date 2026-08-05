@@ -6,12 +6,6 @@ import { SuggestionCards } from '@/components/SuggestionCards'
 
 export default async function DashboardPage() {
   const supabase = await createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
-
-  // The layout has already confirmed the session; this is a data read for
-  // suggestions, not a gate.
-  const { data: profile } = await supabase
-    .from('profiles').select('org_id').eq('id', user?.id ?? '').maybeSingle()
 
   let jtbds: JtbdSummary[]
   let playbookIndex: PlaybookSearchRow[]

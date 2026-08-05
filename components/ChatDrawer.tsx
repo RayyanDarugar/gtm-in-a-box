@@ -1,15 +1,27 @@
 'use client'
 
 import { useState } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ChatPane } from './ChatPane'
 
 export function ChatDrawer() {
   const pathname = usePathname()
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [chatId, setChatId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  // Fires once per conversation, the moment /api/chat mints a chat id: the
+  // layout's server tree re-runs so the new conversation appears in the
+  // sidebar's Work list. This is a separate network request from the
+  // in-flight /api/chat stream that ChatPane is reading, and ChatPane isn't
+  // remounted by it (it keeps its position in the tree), so the refresh does
+  // not interrupt or drop the streaming response.
+  function handleChatId(id: string) {
+    setChatId(id)
+    router.refresh()
+  }
 
   // Do not render the drawer on /chats routes; the full-screen page is the chat
   if (pathname.startsWith('/chats')) {
@@ -54,7 +66,7 @@ export function ChatDrawer() {
         </button>
       </div>
       <div className="min-h-0 flex-1">
-        <ChatPane chatId={chatId} onChatId={setChatId} onBusyChange={setBusy} />
+        <ChatPane chatId={chatId} onChatId={handleChatId} onBusyChange={setBusy} />
       </div>
     </aside>
   )
