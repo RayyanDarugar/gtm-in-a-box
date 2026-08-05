@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import Link from 'next/link'
 import { ProjectForm } from '@/components/ProjectForm'
 
@@ -16,7 +17,9 @@ export default function NewProjectPage() {
           serve it, and you can add your own.
         </p>
       </header>
-      <ProjectForm />
+      <Suspense fallback={null}>
+        <ProjectForm />
+      </Suspense>
       <Link href="/projects" className="mt-6 inline-block text-sm underline">
         ← All projects
       </Link>

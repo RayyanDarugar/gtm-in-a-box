@@ -1,6 +1,7 @@
 'use client'
 
 import { useActionState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { createProject } from '@/app/(app)/projects/actions'
 import type { ActionState } from '@/app/(app)/contribute/actions'
 import { CONTROL, Field } from '@/components/PlaybookForm'
@@ -9,6 +10,8 @@ import { defaultValueOf } from '@/lib/form-values'
 export function ProjectForm() {
   const [state, action, pending] = useActionState<ActionState, FormData>(createProject, {})
   const dv = (name: string) => defaultValueOf(state.values, name)
+  const searchParams = useSearchParams()
+  const prefill = searchParams.get('goal') ?? ''
 
   return (
     <form action={action} className="flex flex-col gap-5">
@@ -23,7 +26,7 @@ export function ProjectForm() {
           name="goal"
           rows={3}
           required
-          defaultValue={dv('goal')}
+          defaultValue={dv('goal') || prefill}
           className={CONTROL}
         />
       </Field>

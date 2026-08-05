@@ -6,16 +6,21 @@ import type { Turn } from '@/lib/chat-turn'
 
 export type BandCount = { band: string; count: number }
 export type ChatSummary = { id: string; title: string | null }
+export type ProjectSummary = { id: string; goal: string }
 
 export type ShellNav = {
   bands: BandCount[]
   chats: ChatSummary[]
+  projects: ProjectSummary[]
   /** Always 0 for non-admins — the count is never fetched for them. */
   pendingProposals: number
 }
 
 /** How many recent conversations the sidebar lists. */
 const CHAT_LIMIT = 8
+
+/** How many active projects the sidebar lists. */
+const PROJECT_LIMIT = 8
 
 /**
  * Job counts per stage band, in the same order the library grid uses.
@@ -52,6 +57,18 @@ async function getRecentChats(db: SupabaseClient): Promise<ChatSummary[]> {
   return (data ?? []).map((r) => ({ id: r.id as string, title: r.title as string | null }))
 }
 
+/** Active projects for this org, most recent first. RLS scopes them. */
+async function getActiveProjects(db: SupabaseClient): Promise<ProjectSummary[]> {
+  const { data, error } = await db
+    .from('projects')
+    .select('id, goal')
+    .eq('status', 'active')
+    .order('created_at', { ascending: false })
+    .limit(PROJECT_LIMIT)
+  if (error) throw new Error(`getActiveProjects: ${error.message}`)
+  return (data ?? []).map((r) => ({ id: r.id as string, goal: r.goal as string }))
+}
+
 /**
  * Everything the sidebar renders, in one batch.
  *
@@ -62,7 +79,11 @@ export async function getShellNav(
   db: SupabaseClient,
   opts: { admin: boolean },
 ): Promise<ShellNav> {
-  const [jtbds, chats] = await Promise.all([getJtbdList(db), getRecentChats(db)])
+  const [jtbds, chats, projects] = await Promise.all([
+    getJtbdList(db),
+    getRecentChats(db),
+    getActiveProjects(db),
+  ])
 
   let pendingProposals = 0
   if (opts.admin) {
@@ -77,7 +98,7 @@ export async function getShellNav(
     pendingProposals = count ?? 0
   }
 
-  return { bands: groupBandCounts(jtbds), chats, pendingProposals }
+  return { bands: groupBandCounts(jtbds), chats, projects, pendingProposals }
 }
 
 /** Pulls the citation ids off one message's `citations` column, tolerating
