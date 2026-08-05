@@ -27,3 +27,15 @@ export type ProjectTask = {
 
 /** A task plus the slug of its linked job, for deep-linking into the library. */
 export type ProjectTaskView = ProjectTask & { jtbd_slug: string | null }
+
+/** One entry in a task's progress log. Append-only — never edited. */
+export type TaskUpdate = {
+  id: string
+  task_id: string
+  body: string
+  created_by: string | null
+  created_at: string
+}
+
+/** A task, its linked job's slug, and its progress log oldest-first. */
+export type ProjectTaskDetail = ProjectTaskView & { updates: TaskUpdate[] }

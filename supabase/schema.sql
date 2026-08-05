@@ -213,6 +213,24 @@ create table project_tasks (
 );
 create index project_tasks_project_idx on project_tasks (project_id, sort_order);
 
+-- Enforced at the database because the read-to-write window in suggestTasks
+-- (board read, then a model call, then insert) is long enough for two
+-- completions a minute apart to both read a board missing the other's result.
+create unique index project_tasks_unique_job
+  on project_tasks (project_id, jtbd_id)
+  where jtbd_id is not null;
+
+-- An append-only progress log. Entries are never edited or overwritten — the
+-- history is the point.
+create table task_updates (
+  id         uuid primary key default gen_random_uuid(),
+  task_id    uuid not null references project_tasks(id) on delete cascade,
+  body       text not null,
+  created_by uuid references profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index task_updates_task_idx on task_updates (task_id, created_at);
+
 -- ---------- row level security ----------
 alter table jtbd             enable row level security;
 alter table motions          enable row level security;
@@ -239,6 +257,7 @@ alter table chats            enable row level security;
 alter table messages         enable row level security;
 alter table projects         enable row level security;
 alter table project_tasks    enable row level security;
+alter table task_updates     enable row level security;
 
 create function current_org_id() returns uuid
   language sql stable security definer set search_path = public as $$
@@ -274,6 +293,18 @@ create policy own_projects on projects for all to authenticated
 create policy own_project_tasks on project_tasks for all to authenticated
   using (project_id in (select id from projects where org_id = current_org_id()))
   with check (project_id in (select id from projects where org_id = current_org_id()));
+
+create policy own_task_updates on task_updates for all to authenticated
+  using (task_id in (
+    select t.id from project_tasks t
+    join projects p on p.id = t.project_id
+    where p.org_id = current_org_id()
+  ))
+  with check (task_id in (
+    select t.id from project_tasks t
+    join projects p on p.id = t.project_id
+    where p.org_id = current_org_id()
+  ));
 
 create policy propose_jtbd on jtbd for insert to authenticated
   with check (status = 'proposed' and proposed_by = auth.uid());
