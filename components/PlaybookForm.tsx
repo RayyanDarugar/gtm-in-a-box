@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState } from 'react'
-import { submitPlaybook, type ActionState } from '@/app/contribute/actions'
+import { submitPlaybook, type ActionState } from '@/app/(app)/contribute/actions'
 import { CONFIDENCE_ORDER, CONFIDENCE_TOKENS } from '@/lib/brand'
 import { MOTIONS } from '@/lib/types'
 import { checkedValues, defaultValueOf } from '@/lib/form-values'

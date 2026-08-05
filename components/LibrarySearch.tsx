@@ -50,7 +50,7 @@ export function LibrarySearch({
       )}
 
       {[...groups].map(([group, items]) => (
-        <section key={group} className="mb-10">
+        <section key={group} id={group} className="mb-10 scroll-mt-6">
           <h2 className="mb-4 font-[family-name:var(--font-space-mono)] text-sm uppercase tracking-wide text-[var(--ink-muted)]">
             {group}
           </h2>

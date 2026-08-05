@@ -5,7 +5,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { isAdmin } from '@/lib/contribute/admin'
 import { PUBLISHED_JTBD_FILTER } from '@/lib/retrieval/jtbd'
-import type { ActionState } from '@/app/contribute/actions'
+import type { ActionState } from '@/app/(app)/contribute/actions'
 
 /** The only status a review action may ever touch. Approving retags a row to
  *  `published`; rejecting and merging delete it. Both are scoped to this
@@ -109,8 +109,10 @@ export async function approveProposal(
 
   // Outside the try/catch: the approval already landed, so a revalidation
   // failure must not be reported as a failed approval.
-  revalidatePath('/dashboard')
-  revalidatePath('/admin/proposals')
+  // 'layout' so the shared app-shell layout re-runs too — the sidebar's
+  // pending-proposal count and band counts live there, not in either page.
+  revalidatePath('/dashboard', 'layout')
+  revalidatePath('/admin/proposals', 'layout')
   return result
 }
 
@@ -142,7 +144,7 @@ export async function rejectProposal(
     return { error: 'Could not reject this proposal. Try again.' }
   }
 
-  revalidatePath('/admin/proposals')
+  revalidatePath('/admin/proposals', 'layout')
   return result
 }
 
@@ -211,7 +213,7 @@ export async function mergeProposal(
     return { error: 'Could not merge this proposal. Try again.' }
   }
 
-  revalidatePath('/dashboard')
-  revalidatePath('/admin/proposals')
+  revalidatePath('/dashboard', 'layout')
+  revalidatePath('/admin/proposals', 'layout')
   return result
 }
