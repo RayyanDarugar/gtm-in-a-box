@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isMissingRelationError } from '@/lib/retrieval/projects'
 import { TOOL_CATEGORY_OPTIONS } from '@/lib/tools/categories'
 import type { Contributor, ToolReview, ToolWithReviews } from '@/lib/types'
 
@@ -34,9 +35,19 @@ export function groupToolCategoryCounts(tools: { category: string }[]): ToolCate
     .sort((a, b) => rank(a.category) - rank(b.category) || a.category.localeCompare(b.category))
 }
 
+/** Stays tolerant of a missing `tools` relation (PGRST205/42P01) rather than
+ *  throwing: this call sits inside getShellNav's Promise.all (see
+ *  lib/retrieval/shell.ts), so an unhandled error here would degrade the
+ *  *entire* sidebar — bands, chats, projects, everything — not just the
+ *  tools rows, and the tools migration can land after this code does. See
+ *  isMissingRelationError in lib/retrieval/projects.ts for the two codes
+ *  this tolerates and why. Any other error still throws. */
 export async function getToolCategoryCounts(db: SupabaseClient): Promise<ToolCategoryCount[]> {
   const { data, error } = await db.from('tools').select('category')
-  if (error) throw new Error(`getToolCategoryCounts: ${error.message}`)
+  if (error) {
+    if (isMissingRelationError(error.code)) return groupToolCategoryCounts([])
+    throw new Error(`getToolCategoryCounts: ${error.message}`)
+  }
   return groupToolCategoryCounts((data ?? []) as { category: string }[])
 }
 

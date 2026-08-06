@@ -24,7 +24,11 @@ export function ToolCard({ tool }: { tool: ToolWithReviews }) {
       className="rounded-lg border p-5"
       style={{ borderColor: 'var(--border)', background: 'var(--surface)', borderLeft: '3px solid var(--mint)' }}
     >
-      <button onClick={() => setOpen(!open)} className="flex w-full items-start justify-between gap-3 text-left">
+      <button
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="flex w-full items-start justify-between gap-3 text-left"
+      >
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="text-lg font-semibold">{tool.name}</h4>
