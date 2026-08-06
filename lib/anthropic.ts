@@ -3,6 +3,7 @@ import { EFFORT, MAX_TOKENS, MODEL } from './prompts/model'
 import { briefJsonSchema, projectSuggestJsonSchema } from './prompts/schemas'
 import { classifyJsonSchema } from './prompts/classify'
 import { suggestionsJsonSchema } from './prompts/suggestions'
+import { candidatesJsonSchema } from './ingest/schema'
 
 let client: Anthropic | null = null
 
@@ -94,6 +95,22 @@ export function projectSuggestRequestParams(args: {
     output_config: {
       effort: EFFORT.project_suggest,
       format: { type: 'json_schema' as const, schema: projectSuggestJsonSchema },
+    },
+  }
+}
+
+export function ingestRequestParams(args: {
+  system: string
+  messages: Anthropic.MessageParam[]
+}) {
+  return {
+    model: MODEL,
+    max_tokens: MAX_TOKENS.ingest,
+    system: args.system,
+    messages: args.messages,
+    output_config: {
+      effort: EFFORT.ingest,
+      format: { type: 'json_schema' as const, schema: candidatesJsonSchema },
     },
   }
 }

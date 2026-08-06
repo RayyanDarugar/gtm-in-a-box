@@ -15,7 +15,14 @@ export const MODEL = 'claude-sonnet-5' as const
  */
 export const PROMPT_VERSION = '2026-08-05b'
 
-export type CallPath = 'brief' | 'chat' | 'suggestions' | 'classify' | 'handoff' | 'project_suggest'
+export type CallPath =
+  | 'brief'
+  | 'chat'
+  | 'suggestions'
+  | 'classify'
+  | 'handoff'
+  | 'project_suggest'
+  | 'ingest'
 
 /** Effort per call path. Phase 4 sweeps these; keep them uniform until then. */
 export const EFFORT: Record<CallPath, 'low' | 'medium' | 'high' | 'xhigh' | 'max'> = {
@@ -25,6 +32,7 @@ export const EFFORT: Record<CallPath, 'low' | 'medium' | 'high' | 'xhigh' | 'max
   classify: 'high',
   handoff: 'high',
   project_suggest: 'high',
+  ingest: 'high',
 }
 
 export const MAX_TOKENS: Record<CallPath, number> = {
@@ -34,4 +42,5 @@ export const MAX_TOKENS: Record<CallPath, number> = {
   classify: 2000,
   handoff: 12000,
   project_suggest: 4000,
+  ingest: 16000,
 }
