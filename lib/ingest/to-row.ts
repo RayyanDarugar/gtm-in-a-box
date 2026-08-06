@@ -1,16 +1,23 @@
 import { preparePlaybook, type PreparedContribution } from '@/lib/contribute/playbook-form'
-import { hasPlaceholder, normalizeConfidence } from '@/lib/import/normalize'
+import { normalizeConfidence } from '@/lib/import/normalize'
 import type { Candidate } from './schema'
 
 /**
  * Turns one extracted candidate into a playbook row.
  *
- * The status decision is the spreadsheet importer's, reused verbatim:
- * a placeholder anywhere, or a confidence that does not normalize, means
- * needs_review — which lib/retrieval/jtbd.ts already excludes from every
- * prompt. Because the prompt makes confidence always carry a marker, this
- * means an extraction is quarantined by construction rather than by anyone
- * remembering to set a flag.
+ * Status is unconditionally needs_review. An extracted candidate is never
+ * born published — no combination of placeholder-free text and a plausible
+ * confidence is grounds to skip a human read, because the model is likeliest
+ * to fill confidence exactly when the document states a result count, which
+ * is precisely when the extraction is most worth checking. Do not make this
+ * conditional again: that would let a row the founder never actually read
+ * reach getPlaybooksForJtbd and every brief/chat prompt on the strength of
+ * the model's own say-so. lib/retrieval/jtbd.ts already excludes
+ * needs_review from every prompt, so quarantine is enforced by the data
+ * rather than by anyone remembering to set a flag.
+ *
+ * `confidence` is still normalized and stored below (not discarded) so its
+ * enum value prefills the review form — only the status is forced.
  *
  * `summary` is deliberately dropped. It exists to help a human choose from a
  * list and has no meaning once the choice is made.
@@ -22,33 +29,9 @@ export function candidateToRow(
   companySlug: string | null,
   createdBy: string,
 ): PreparedContribution {
+  // Normalized for storage only — its enum value prefills the review form.
+  // It plays no part in the status decision below; see the function comment.
   const confidence = normalizeConfidence(candidate.confidence)
-
-  const freeText = [
-    candidate.one_sentence,
-    candidate.what_we_tried,
-    candidate.use_when,
-    candidate.do_not_use_when,
-    candidate.desired_outcome,
-    candidate.progress_signals,
-    candidate.inputs_required,
-    candidate.outputs_produced,
-    candidate.what_worked,
-    candidate.what_did_not_work,
-    candidate.evidence,
-    candidate.customization,
-    candidate.open_questions,
-    candidate.assets_raw,
-  ]
-
-  // normalizeConfidence returns needsReview: false for an ABSENT confidence.
-  // That is right for the spreadsheet importer, where a blank cell is just a
-  // blank cell. It is wrong here: prompt rule 4 requires the model to always
-  // write a marker, so a confidence that came back empty means the model
-  // ignored the rule — and publishing on the strength of that would defeat the
-  // quarantine this whole design rests on. Treat missing as unreviewed.
-  const confidenceMissing = !candidate.confidence?.trim()
-  const needsReview = confidenceMissing || confidence.needsReview || hasPlaceholder(freeText)
 
   return preparePlaybook(
     {
@@ -74,6 +57,6 @@ export function candidateToRow(
     contributorId,
     companySlug,
     createdBy,
-    needsReview ? 'needs_review' : 'published',
+    'needs_review',
   )
 }

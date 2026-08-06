@@ -91,9 +91,15 @@ describe('candidateToRow', () => {
     expect(out.row.status).toBe('needs_review')
   })
 
-  it('publishes a candidate that is complete and has a real confidence', () => {
+  // An ingested row is never born published, even when it looks complete and
+  // carries a plausible confidence — that is exactly the case a human most
+  // needs to check, since the model is likeliest to fill confidence when the
+  // document states a result count. The enum still has to round-trip through
+  // normalizeConfidence so it prefills the review form correctly; only the
+  // status is unconditional.
+  it('quarantines a candidate that is complete and has a real confidence, but still normalizes it', () => {
     const out = candidateToRow(candidate({ confidence: 'Repeated successfully' }), ...ARGS)
-    expect(out.row.status).toBe('published')
+    expect(out.row.status).toBe('needs_review')
     expect(out.row.confidence).toBe('repeated_successfully')
   })
 

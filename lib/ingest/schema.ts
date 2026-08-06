@@ -9,9 +9,10 @@ import { z } from 'zod'
  *    a database id; the slug is resolved against the real catalog on save.
  *  - `summary` is for the selection card only and is never persisted.
  *  - `confidence` is raw text rather than the enum, so it can hold a
- *    `[NEED FROM YOU]` marker. `normalizeConfidence` converts it on save and
- *    returns needsReview: true for a marker — which is what makes every
- *    extraction start quarantined.
+ *    `[NEED FROM YOU]` marker. `normalizeConfidence` converts it on save so
+ *    the value round-trips into the review form; it plays no part in
+ *    quarantine. Every extraction starts `needs_review` unconditionally
+ *    (lib/ingest/to-row.ts) — a marker never had to be the thing enforcing it.
  */
 export const candidateSchema = z.object({
   summary: z.string().min(1),
