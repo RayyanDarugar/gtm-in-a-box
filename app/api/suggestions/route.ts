@@ -3,6 +3,8 @@ import { createServerClient } from '@/lib/supabase/server'
 import { getAnthropicClient, suggestionsRequestParams } from '@/lib/anthropic'
 import { buildSuggestionsRequest, suggestionsSchema } from '@/lib/prompts/suggestions'
 import { profileHash } from '@/lib/prompts/brief'
+import { PROMPT_VERSION } from '@/lib/prompts/model'
+import { suggestionsCacheUsable } from '@/lib/prompts/cache'
 import { getJtbdList } from '@/lib/retrieval/jtbd'
 import { rankCandidates } from '@/lib/retrieval/suggest'
 import type { Org } from '@/lib/types'
@@ -37,11 +39,11 @@ export async function GET(request: Request) {
     if (!force) {
       const { data: cached } = await supabase
         .from('suggestions')
-        .select('content, profile_hash')
+        .select('content, profile_hash, prompt_version')
         .eq('org_id', org.id)
         .maybeSingle()
-      if (cached && cached.profile_hash === pHash) {
-        return NextResponse.json({ suggestions: cached.content, cached: true })
+      if (suggestionsCacheUsable({ cached, profileHash: pHash, promptVersion: PROMPT_VERSION })) {
+        return NextResponse.json({ suggestions: cached!.content, cached: true })
       }
     }
 
@@ -96,7 +98,13 @@ export async function GET(request: Request) {
   }
 
   await supabase.from('suggestions').upsert(
-    { org_id: org.id, content: clean, profile_hash: pHash, created_at: new Date().toISOString() },
+    {
+      org_id: org.id,
+      content: clean,
+      profile_hash: pHash,
+      prompt_version: PROMPT_VERSION,
+      created_at: new Date().toISOString(),
+    },
     { onConflict: 'org_id' },
   )
 

@@ -7,6 +7,14 @@
  */
 export const MODEL = 'claude-sonnet-5' as const
 
+/**
+ * Bump whenever any system prompt's wording or any structured-output schema
+ * changes. Cached briefs and suggestions carrying a different value are
+ * regenerated rather than served — a voice change must not surface as stale
+ * content the reader is merely nudged to refresh.
+ */
+export const PROMPT_VERSION = '2026-08-05a'
+
 export type CallPath = 'brief' | 'chat' | 'suggestions' | 'classify' | 'handoff' | 'project_suggest'
 
 /** Effort per call path. Phase 4 sweeps these; keep them uniform until then. */

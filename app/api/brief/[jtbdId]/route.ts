@@ -4,7 +4,8 @@ import { createServerClient } from '@/lib/supabase/server'
 import { getAnthropicClient, briefRequestParams } from '@/lib/anthropic'
 import { buildBriefRequest, corpusHash, profileHash } from '@/lib/prompts/brief'
 import { briefSchema } from '@/lib/prompts/schemas'
-import { MODEL } from '@/lib/prompts/model'
+import { MODEL, PROMPT_VERSION } from '@/lib/prompts/model'
+import { briefCacheDecision } from '@/lib/prompts/cache'
 import { getPlaybooksForJtbd, PUBLISHED_JTBD_FILTER } from '@/lib/retrieval/jtbd'
 import type { Jtbd, Org, PlaybookWithRelations } from '@/lib/types'
 
@@ -54,15 +55,21 @@ export async function POST(
     if (!force) {
       const { data: cached } = await supabase
         .from('briefs')
-        .select('content, corpus_hash, profile_hash')
+        .select('content, corpus_hash, profile_hash, prompt_version')
         .eq('org_id', org.id)
         .eq('jtbd_id', jtbdId)
         .maybeSingle()
-      if (cached) {
+      const decision = briefCacheDecision({
+        cached,
+        corpusHash: cHash,
+        profileHash: pHash,
+        promptVersion: PROMPT_VERSION,
+      })
+      if (decision !== 'regenerate') {
         return NextResponse.json({
-          brief: cached.content,
+          brief: cached!.content,
           cached: true,
-          stale: cached.corpus_hash !== cHash || cached.profile_hash !== pHash,
+          stale: decision === 'serve-stale',
         })
       }
     }
@@ -130,6 +137,7 @@ export async function POST(
       corpus_hash: cHash,
       profile_hash: pHash,
       model: MODEL,
+      prompt_version: PROMPT_VERSION,
       created_at: new Date().toISOString(),
     },
     { onConflict: 'org_id,jtbd_id' },
