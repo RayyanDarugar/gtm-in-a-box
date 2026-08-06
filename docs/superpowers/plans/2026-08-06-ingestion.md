@@ -1236,7 +1236,11 @@ Given candidates, render one card each with:
 - a count of how many fields came back as markers, e.g. "3 fields need you" — computed client-side by counting values matching `/\[NEED\b/i`
 - a checkbox, checked by default
 
-and a submit that posts the checked candidates to `/api/ingest/save`, then shows how many drafts were saved and links to the review list.
+and a submit that posts the checked candidates to `/api/ingest/save`, then shows how many drafts were saved.
+
+It does **not** link anywhere. The review list is `DraftList`, which Task 6 builds and mounts on this same page — a `router.refresh()` after a successful save surfaces the new drafts directly beneath this panel once that lands. Do not add a placeholder route or a "coming soon" affordance in the meantime; a dead destination is worse than none.
+
+`/api/ingest/save` returns `{ saved: n }` and `n` can be lower than the number submitted, because a candidate whose insert fails is skipped. When it is short, say so plainly rather than reporting success for all of them.
 
 Default-checked matters: the common case is keeping most of what was found, and making someone tick three boxes to accept a good extraction is friction for no gain.
 
