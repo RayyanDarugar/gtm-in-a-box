@@ -24,7 +24,7 @@ export function Markdown({
         remarkPlugins={[remarkGfm, remarkCitations(validIds)]}
         urlTransform={citeUrlTransform}
         components={{
-          a({ href, children, ...props }) {
+          a({ href, children, node, ...props }) {
             if (href?.startsWith(CITE_PROTOCOL)) {
               const id = href.slice(CITE_PROTOCOL.length)
               const slug = slugById[id]

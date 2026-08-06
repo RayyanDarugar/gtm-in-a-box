@@ -4,9 +4,9 @@ import type { Brief } from './schemas'
  * Strips citations the model invented.
  *
  * Brief citations were previously not checked at all — chat runs every
- * [[pb:id]] marker through parseCitations, but the brief path only Zod-checked
- * that playbook_id was a string, so a hallucinated id rendered as a live
- * source link.
+ * [[pb:id]] marker through remarkCitations (lib/markdown/cite.ts), but the
+ * brief path only Zod-checked that playbook_id was a string, so a
+ * hallucinated id rendered as a live source link.
  *
  * Two different remedies, because the sections make different claims:
  *  - hive_learnings asserts that a named person did something. A point that
