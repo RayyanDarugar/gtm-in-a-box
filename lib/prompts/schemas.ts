@@ -1,16 +1,31 @@
 import { z } from 'zod'
 
-const citedPoint = z.object({
+/**
+ * A point that may or may not be backed by a hive playbook.
+ * `playbook_id: ''` means general practice, not a failed citation — the
+ * distinction is what lets the brief lead with advice without dressing
+ * general reasoning up as something a named person ran.
+ *
+ * Deliberately permissive: no `.min(1)` on playbook_id, even for
+ * hive_learnings where a citation is conceptually mandatory. Enforcing it
+ * here would fail the whole brief over one bullet; sanitizeBriefCitations
+ * drops the offending point instead.
+ */
+const point = z.object({
   point: z.string().min(1),
-  playbook_id: z.string().min(1),
+  playbook_id: z.string(),
+})
+
+const move = z.object({
+  move: z.string().min(1),
+  playbook_id: z.string(),
 })
 
 export const briefSchema = z.object({
-  what_it_is: z.string().min(1),
-  why_now: z.string().min(1),
-  hive_learnings: z.array(citedPoint),
-  avoid: z.array(citedPoint),
-  first_steps: z.array(z.string().min(1)).min(1),
+  situation: z.string().min(1),
+  first_moves: z.array(move).min(1),
+  hive_learnings: z.array(point),
+  avoid: z.array(point),
   who_to_talk_to: z.array(
     z.object({ contributor: z.string().min(1), why: z.string().min(1) }),
   ),
@@ -27,17 +42,18 @@ export type Brief = z.infer<typeof briefSchema>
 export const briefJsonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: [
-    'what_it_is',
-    'why_now',
-    'hive_learnings',
-    'avoid',
-    'first_steps',
-    'who_to_talk_to',
-  ],
+  required: ['situation', 'first_moves', 'hive_learnings', 'avoid', 'who_to_talk_to'],
   properties: {
-    what_it_is: { type: 'string' },
-    why_now: { type: 'string' },
+    situation: { type: 'string' },
+    first_moves: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['move', 'playbook_id'],
+        properties: { move: { type: 'string' }, playbook_id: { type: 'string' } },
+      },
+    },
     hive_learnings: {
       type: 'array',
       items: {
@@ -56,7 +72,6 @@ export const briefJsonSchema = {
         properties: { point: { type: 'string' }, playbook_id: { type: 'string' } },
       },
     },
-    first_steps: { type: 'array', items: { type: 'string' } },
     who_to_talk_to: {
       type: 'array',
       items: {

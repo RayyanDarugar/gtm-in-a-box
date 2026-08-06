@@ -18,11 +18,13 @@ describe('model config', () => {
 
 describe('briefSchema', () => {
   const valid = {
-    what_it_is: 'Building a target account list.',
-    why_now: 'You are pre-launch with no pipeline.',
+    situation: 'You are pre-launch with no pipeline and a stack-defined segment.',
+    first_moves: [
+      { move: 'Pick two lookalike accounts', playbook_id: 'pb-1' },
+      { move: 'Write the ICP as an exclusion list', playbook_id: '' },
+    ],
     hive_learnings: [{ point: 'TheirStack beat keyword search', playbook_id: 'pb-1' }],
     avoid: [{ point: 'Hawser drops hard keywords', playbook_id: 'pb-2' }],
-    first_steps: ['Pick two lookalike accounts', 'Pull their stack', 'Search on it'],
     who_to_talk_to: [{ contributor: 'Thomas Zang', why: 'Ran this at Checksum' }],
   }
 
@@ -30,19 +32,39 @@ describe('briefSchema', () => {
     expect(briefSchema.parse(valid)).toEqual(valid)
   })
 
-  it('rejects a learning without a playbook citation', () => {
-    const bad = { ...valid, hive_learnings: [{ point: 'unsourced claim' }] }
+  it('accepts an uncited avoid point — general practice needs no playbook', () => {
+    const general = { ...valid, avoid: [{ point: 'No paid before organic pull', playbook_id: '' }] }
+    expect(() => briefSchema.parse(general)).not.toThrow()
+  })
+
+  it('accepts an uncited first move', () => {
+    const general = { ...valid, first_moves: [{ move: 'Instrument activation', playbook_id: '' }] }
+    expect(() => briefSchema.parse(general)).not.toThrow()
+  })
+
+  // Permissive on purpose. Enforcing a citation here would turn one bad
+  // bullet into a 502 for the whole brief; sanitizeBriefCitations drops it
+  // instead. See spec section 3.2.
+  it('does not reject an uncited hive learning at parse time', () => {
+    const bad = { ...valid, hive_learnings: [{ point: 'unsourced', playbook_id: '' }] }
+    expect(() => briefSchema.parse(bad)).not.toThrow()
+  })
+
+  it('still requires the playbook_id key to be present', () => {
+    const bad = { ...valid, hive_learnings: [{ point: 'no key at all' }] }
     expect(() => briefSchema.parse(bad)).toThrow()
   })
 
-  it('requires at least one first step', () => {
-    expect(() => briefSchema.parse({ ...valid, first_steps: [] })).toThrow()
+  it('requires at least one first move', () => {
+    expect(() => briefSchema.parse({ ...valid, first_moves: [] })).toThrow()
   })
 
-  it('allows empty learnings for a zero-coverage job', () => {
-    expect(() =>
-      briefSchema.parse({ ...valid, hive_learnings: [], avoid: [] }),
-    ).not.toThrow()
+  it('requires a non-empty situation', () => {
+    expect(() => briefSchema.parse({ ...valid, situation: '' })).toThrow()
+  })
+
+  it('allows empty learnings and avoid for a zero-coverage job', () => {
+    expect(() => briefSchema.parse({ ...valid, hive_learnings: [], avoid: [] })).not.toThrow()
   })
 })
 
@@ -53,12 +75,30 @@ describe('briefJsonSchema', () => {
 
   it('declares every top-level field as required', () => {
     expect(briefJsonSchema.required).toEqual([
-      'what_it_is',
-      'why_now',
+      'situation',
+      'first_moves',
       'hive_learnings',
       'avoid',
-      'first_steps',
       'who_to_talk_to',
     ])
+  })
+
+  it('carries no minItems or minLength anywhere — structured outputs reject them', () => {
+    const json = JSON.stringify(briefJsonSchema)
+    expect(json).not.toContain('minItems')
+    expect(json).not.toContain('minLength')
+  })
+
+  it('sets additionalProperties false on every nested object', () => {
+    const seen: boolean[] = []
+    const walk = (node: unknown): void => {
+      if (typeof node !== 'object' || node === null) return
+      const obj = node as Record<string, unknown>
+      if (obj.type === 'object') seen.push(obj.additionalProperties === false)
+      for (const value of Object.values(obj)) walk(value)
+    }
+    walk(briefJsonSchema)
+    expect(seen.length).toBeGreaterThan(1)
+    expect(seen.every(Boolean)).toBe(true)
   })
 })

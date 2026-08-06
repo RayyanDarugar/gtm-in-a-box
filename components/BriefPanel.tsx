@@ -67,20 +67,26 @@ export function BriefPanel({ jtbdId, orgName }: { jtbdId: string; orgName: strin
 
       {brief && (
         <div className="mt-4 flex flex-col gap-5">
-          <p>{brief.what_it_is}</p>
-          <p>{brief.why_now}</p>
+          <p>{brief.situation}</p>
+
+          <div>
+            <h3 className="font-semibold">First moves</h3>
+            <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5">
+              {brief.first_moves.map((m, i) => (
+                <li key={i}>
+                  {m.move} <Provenance playbookId={m.playbook_id} />
+                </li>
+              ))}
+            </ol>
+          </div>
 
           {brief.hive_learnings.length > 0 && (
             <div>
               <h3 className="font-semibold">What the hive learned</h3>
-              <ul className="mt-2 list-disc pl-5">
+              <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
                 {brief.hive_learnings.map((l, i) => (
                   <li key={i}>
-                    {l.point}{' '}
-                    <a href={`#playbook-${l.playbook_id}`}
-                      className="font-[family-name:var(--font-space-mono)] text-xs underline">
-                      source
-                    </a>
+                    {l.point} <Provenance playbookId={l.playbook_id} />
                   </li>
                 ))}
               </ul>
@@ -90,31 +96,20 @@ export function BriefPanel({ jtbdId, orgName }: { jtbdId: string; orgName: strin
           {brief.avoid.length > 0 && (
             <div>
               <h3 className="font-semibold">What to avoid</h3>
-              <ul className="mt-2 list-disc pl-5">
+              <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
                 {brief.avoid.map((a, i) => (
                   <li key={i}>
-                    {a.point}{' '}
-                    <a href={`#playbook-${a.playbook_id}`}
-                      className="font-[family-name:var(--font-space-mono)] text-xs underline">
-                      source
-                    </a>
+                    {a.point} <Provenance playbookId={a.playbook_id} />
                   </li>
                 ))}
               </ul>
             </div>
           )}
 
-          <div>
-            <h3 className="font-semibold">Start here</h3>
-            <ol className="mt-2 list-decimal pl-5">
-              {brief.first_steps.map((s, i) => <li key={i}>{s}</li>)}
-            </ol>
-          </div>
-
           {brief.who_to_talk_to.length > 0 && (
             <div>
               <h3 className="font-semibold">Who to talk to</h3>
-              <ul className="mt-2 list-disc pl-5">
+              <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
                 {brief.who_to_talk_to.map((w, i) => (
                   <li key={i}><strong>{w.contributor}</strong> — {w.why}</li>
                 ))}
@@ -124,5 +119,29 @@ export function BriefPanel({ jtbdId, orgName }: { jtbdId: string; orgName: strin
         </div>
       )}
     </section>
+  )
+}
+
+/**
+ * Per-point provenance. A cited point links to the playbook backing it; an
+ * uncited one is general practice and says so. Both are marked in the same
+ * place at the same weight, so the reader can tell proven from reasoned
+ * without the brief being split into two sections.
+ */
+function Provenance({ playbookId }: { playbookId: string }) {
+  if (playbookId === '') {
+    return (
+      <span className="font-[family-name:var(--font-space-mono)] text-xs text-[var(--ink-muted)]">
+        ·general practice
+      </span>
+    )
+  }
+  return (
+    <a
+      href={`#playbook-${playbookId}`}
+      className="font-[family-name:var(--font-space-mono)] text-xs underline"
+    >
+      source
+    </a>
   )
 }
