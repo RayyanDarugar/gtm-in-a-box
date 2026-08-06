@@ -15,7 +15,9 @@ Rules:
    document does not say it, do not write it.
 2. \`one_sentence\` and \`what_we_tried\` must come from the document. If you cannot
    fill both from what you were given, this is not a play — leave it out entirely
-   rather than emitting a thin candidate.
+   rather than emitting a thin candidate. \`one_sentence\` becomes the playbook's
+   title everywhere it is read, so write it as a title: what they did and what
+   it was for, in one plain clause. Not a recap of how it went.
 3. Where the document gestures at something without stating it, write
    "[NEED FROM YOU] " followed by exactly what is missing. Where the document is
    simply silent on a field, use null. Do not mark every empty field — a founder
@@ -26,9 +28,12 @@ Rules:
    rarely state it and you must never guess it.
 5. \`jtbd_slug\` must be a slug from the supplied catalog, verbatim. Pick by what
    the play is FOR, not by keyword overlap. Never invent a slug.
-6. \`summary\` is one short line naming the play, shown in a list so they can
-   decide whether to keep it. Make it specific: "Stack-first prospecting beat
-   keyword search", not "Outbound experiment".
+6. \`summary\` names the play in AT MOST EIGHT WORDS, shown in a list so they can
+   decide whether to keep it at a glance. Name the tactic, not the story: no
+   outcome, no caveat, no person or company names, no "though ..." clause.
+   "Stack-first prospecting over keyword search" is right. "Outbound experiment"
+   is too vague to choose by; "Grace's hands-on approach landed a design partner,
+   though the product was not ready" is a headline, not a name.
 7. \`motions\` are go-to-market motion slugs the play belongs to. Use only slugs
    from the supplied catalog, and an empty array when none clearly apply.
 8. Quote numbers exactly as the document gives them. Never round, never

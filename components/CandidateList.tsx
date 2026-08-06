@@ -138,7 +138,12 @@ export function CandidateList({
                   className="mt-1 disabled:opacity-50"
                 />
                 <span className="flex flex-col gap-1">
+                  {/* summary is a scan line and is never saved; one_sentence is
+                      what this playbook will actually be called everywhere it
+                      is read, so show it here rather than letting someone
+                      choose by a string that gets thrown away. */}
                   <span className="font-semibold">{c.summary}</span>
+                  <span className="text-sm">{c.one_sentence}</span>
                   <span className="text-sm text-[var(--ink-muted)]">
                     {titleBySlug[c.jtbd_slug] ?? c.jtbd_slug}
                   </span>
