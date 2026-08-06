@@ -259,8 +259,15 @@ create policy kb_read on motions          for select to authenticated using (tru
 create policy kb_read on companies        for select to authenticated using (true);
 create policy kb_read on contributors     for select to authenticated using (true);
 create policy kb_read on playbooks        for select to authenticated using (status = 'published');
-create policy kb_read on playbook_motions for select to authenticated using (true);
-create policy kb_read on assets           for select to authenticated using (true);
+-- Assets carry URLs and labels the model pulled out of a founder's document,
+-- and ingestion is the first thing to attach them to rows that are not
+-- public. Scope the read to the playbooks the caller can already see: the
+-- subquery is itself RLS-filtered, so it resolves to every published playbook
+-- plus the caller's own drafts (see own_drafts_read below).
+create policy kb_read on playbook_motions for select to authenticated
+  using (playbook_id in (select id from playbooks));
+create policy kb_read on assets for select to authenticated
+  using (playbook_id in (select id from playbooks));
 
 alter table orgs             enable row level security;
 alter table profiles         enable row level security;

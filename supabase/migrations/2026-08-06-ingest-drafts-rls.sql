@@ -49,3 +49,17 @@ create policy contribute_assets_delete on assets for delete to authenticated
       select id from playbooks where source = 'in_app' and created_by = auth.uid()
     )
   );
+
+-- Assets carry URLs and labels the model pulled out of a founder's document,
+-- and this phase is the first thing to attach them to rows that are not
+-- public. Scope the read to the playbooks the caller can already see: the
+-- subquery is itself RLS-filtered, so it resolves to every published playbook
+-- plus the caller's own drafts, which is the visibility the policies above
+-- already establish.
+drop policy if exists kb_read on assets;
+create policy kb_read on assets for select to authenticated
+  using (playbook_id in (select id from playbooks));
+
+drop policy if exists kb_read on playbook_motions;
+create policy kb_read on playbook_motions for select to authenticated
+  using (playbook_id in (select id from playbooks));
