@@ -211,6 +211,18 @@ export async function updateDraftPlaybook(
       ? parsed.value.confidence.replace(/_/g, ' ')
       : null
     const confidence = normalizeConfidence(confidenceText)
+    // These thirteen names must match DraftList's own markerCount exactly —
+    // that list is what a founder reads as "N fields need you" before ever
+    // opening this draft, and it can only ever see the playbooks row's own
+    // columns. assets_raw is deliberately NOT included here even though
+    // candidateToRow's freeText does include it: the playbooks table has no
+    // assets_raw column (extractAssets consumes it into structured `assets`
+    // rows at write time, in preparePlaybook below), so a marker that only
+    // ever lived in that textarea is invisible to the list's count and would
+    // silently disagree with it — see the comment on markerCount in
+    // DraftList.tsx. Once extracted, that text still becomes an asset's
+    // `label`, so a marker left there is not hidden, just no longer a
+    // publish-blocking one from this action's point of view.
     const freeText = [
       parsed.value.one_sentence,
       parsed.value.what_we_tried,
@@ -225,7 +237,6 @@ export async function updateDraftPlaybook(
       parsed.value.evidence,
       parsed.value.customization,
       parsed.value.open_questions,
-      parsed.value.assets_raw,
     ]
     const needsReview = confidence.needsReview || hasPlaceholder(freeText)
     const status: PlaybookStatus = needsReview ? 'needs_review' : 'published'
@@ -239,20 +250,45 @@ export async function updateDraftPlaybook(
       status,
     )
 
-    const { error: updateErr } = await supabase
+    // `.select('id')` plus a length check on every write below, not just an
+    // `error` check: under RLS a statement matching zero rows is a
+    // *success* with zero rows affected, not an error. discardDraft and
+    // deleteOrphanedPlaybook already document why the result has to be
+    // inspected rather than trusted — this update was the one place in the
+    // file that didn't. Concretely: a draft open in two tabs, discarded in
+    // one, then saved in the other. The ownership read above already
+    // returned a row, so the exists/needs_review/created_by check passed —
+    // but by the time this UPDATE runs the row is gone, `updateErr` is still
+    // null, and without this check the action would report "Thanks — your
+    // playbook is live in the library" about a row that no longer exists.
+    const { data: updated, error: updateErr } = await supabase
       .from('playbooks')
       .update({ ...prepared.row, updated_at: new Date().toISOString() })
       .eq('id', draftId)
+      .select('id')
     if (updateErr) return { error: 'Could not save your changes. Try again.', values }
+    // Same failure the ownership check above exists to catch, just a moment
+    // later — report it the same way.
+    if (updated?.length !== 1) return { error: DRAFT_NOT_FOUND, values }
 
     // Replace children outright rather than diff them — delete then
     // reinsert, same as the sheet importer, so the stored set always
-    // matches exactly what the form just submitted.
+    // matches exactly what the form just submitted. `.select('id')` here
+    // too, for the same reason as the update above — but unlike it, an empty
+    // result is not itself suspicious: a draft with no motions or no assets
+    // is common and legitimate, so there is no fixed count to assert against.
+    // The update's own check just above is what already rules out the row
+    // having disappeared out from under these two.
     const { error: dmErr } = await supabase
       .from('playbook_motions')
       .delete()
       .eq('playbook_id', draftId)
-    const { error: daErr } = await supabase.from('assets').delete().eq('playbook_id', draftId)
+      .select('id')
+    const { error: daErr } = await supabase
+      .from('assets')
+      .delete()
+      .eq('playbook_id', draftId)
+      .select('id')
     if (dmErr || daErr) {
       return {
         error: 'Your changes were saved, but the motions and assets could not be refreshed. Try again.',
@@ -288,7 +324,7 @@ export async function updateDraftPlaybook(
     // No `values` on the success path — see submittedValues.
     result = publishedNow
       ? { ok: 'Thanks — your playbook is live in the library.' }
-      : { ok: 'Saved. Clear the remaining markers and pick a confidence level to publish it.' }
+      : { ok: 'Saved. Clear the remaining markers to publish it.' }
   } catch {
     return { error: 'Something went wrong saving your changes. Try again.', values }
   }

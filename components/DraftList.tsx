@@ -25,10 +25,23 @@ export interface DraftRow {
   open_questions: string | null
 }
 
-/** How many of a draft's free-text fields still carry the extraction
- *  placeholder. Mirrors CandidateList's own markerCount — same marker, same
- *  "count, don't just flag" — but over a saved playbook row's columns
- *  rather than a freshly extracted candidate. */
+/**
+ * How many of a draft's free-text fields still carry the extraction
+ * placeholder. Mirrors CandidateList's own markerCount — same marker, same
+ * "count, don't just flag" — but over a saved playbook row's columns rather
+ * than a freshly extracted candidate.
+ *
+ * These thirteen names must match updateDraftPlaybook's own freeText array
+ * in app/(app)/contribute/actions.ts exactly, field for field — that
+ * function is what decides whether a draft actually publishes, and this
+ * count is the only preview of that decision a founder sees before opening
+ * one. They were allowed to drift once already (actions.ts also checked
+ * assets_raw, which has no equivalent here — the playbooks table has no
+ * such column, so a marker only ever living in that textarea was invisible
+ * to this count but still blocked the save), producing a draft that read
+ * "0 fields need you" and then silently refused to publish. If either list
+ * changes, change both.
+ */
 function markerCount(draft: DraftRow): number {
   const fields = [
     draft.one_sentence,

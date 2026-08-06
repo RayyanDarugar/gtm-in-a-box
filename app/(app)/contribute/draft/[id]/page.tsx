@@ -96,8 +96,9 @@ export default async function DraftPage({
         <div>
           <h1 className="text-5xl font-semibold">Finish this draft</h1>
           <p className="mt-3 text-[var(--ink-muted)]">
-            Clear any <code>[NEED …]</code> markers left below and pick a confidence level to
-            publish it. Leave one in place and it stays in your review list instead.
+            Clear any <code>[NEED …]</code> markers left below to publish it — leave one in place
+            and it stays in your review list instead. Confidence is optional and won&apos;t hold
+            it back either way.
           </p>
         </div>
         <Link href="/contribute" className="text-sm underline">
