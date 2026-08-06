@@ -131,3 +131,41 @@ export async function getToolOptions(db: SupabaseClient): Promise<ToolOption[]> 
   if (error) throw new Error(`getToolOptions: ${error.message}`)
   return (data ?? []) as ToolOption[]
 }
+
+export type MyToolReview = {
+  rating: number
+  use_case: string | null
+  good_for: string | null
+  bad_for: string | null
+  tips_and_tricks: string | null
+}
+
+/** The signed-in user's own tool reviews, keyed by `tool_id` — what
+ *  ToolReviewForm (Task 4) needs to tell whether selecting a tool is a
+ *  fresh review or an edit, and what to pre-fill if it's the latter.
+ *  Scoped to `created_by = userId`: fetching every review and filtering in
+ *  the browser would ship other people's review text to the client for no
+ *  reason. */
+export async function getMyToolReviews(
+  db: SupabaseClient,
+  userId: string,
+): Promise<Record<string, MyToolReview>> {
+  const { data, error } = await db
+    .from('tool_reviews')
+    .select('tool_id, rating, use_case, good_for, bad_for, tips_and_tricks')
+    .eq('created_by', userId)
+  if (error) throw new Error(`getMyToolReviews: ${error.message}`)
+
+  return Object.fromEntries(
+    (data ?? []).map((row) => [
+      row.tool_id as string,
+      {
+        rating: Number(row.rating),
+        use_case: row.use_case as string | null,
+        good_for: row.good_for as string | null,
+        bad_for: row.bad_for as string | null,
+        tips_and_tricks: row.tips_and_tricks as string | null,
+      },
+    ]),
+  )
+}
