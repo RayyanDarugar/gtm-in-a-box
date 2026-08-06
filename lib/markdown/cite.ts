@@ -17,7 +17,9 @@ const MARKER = /\[\[pb:([0-9a-fA-F-]{36})\]\]/g
  * Splits one text value on citation markers.
  * Returns null when there is nothing to do, so untouched nodes are not
  * needlessly replaced. A marker whose id was never injected is dropped
- * entirely rather than rendered — same guarantee lib/citations.ts gives.
+ * entirely rather than rendered — the same guarantee sanitizeBriefCitations
+ * (lib/prompts/sanitize.ts) gives the brief path's structured playbook_id
+ * citations, applied here to chat's inline markers instead.
  */
 export function splitCitations(value: string, valid: Set<string>): PhrasingContent[] | null {
   // A plain substring guard, not MARKER.test(). MARKER carries the `g` flag,

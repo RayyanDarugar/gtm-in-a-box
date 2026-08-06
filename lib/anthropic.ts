@@ -34,7 +34,8 @@ export function briefRequestParams(args: {
 
 /**
  * Chat is prose, not structured output — no `format`. Citations come back as
- * inline [[pb:<uuid>]] markers which lib/citations.ts parses and validates.
+ * inline [[pb:<uuid>]] markers, which lib/markdown/cite.ts parses and
+ * validates against the injected playbook ids at render time.
  */
 export function chatRequestParams(args: {
   system: string
