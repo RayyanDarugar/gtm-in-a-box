@@ -38,10 +38,20 @@ export function SuggestionCards({ titleBySlug }: { titleBySlug: Record<string, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  if (error) return <p className="text-sm text-red-600">{error}</p>
-  // An empty result after a completed load means nothing matched; render
-  // nothing rather than an empty section. `null` means still working.
-  if (items !== null && items.length === 0) return null
+  // An empty result after a completed load (and no error) means nothing
+  // matched; render nothing rather than an empty section. `null` means
+  // still working, and an error always takes precedence over that check —
+  // `load` never leaves `items` as a populated-but-empty array alongside an
+  // error, but the check is written to make that precedence explicit rather
+  // than incidental.
+  if (!error && items !== null && items.length === 0) return null
+
+  // While the very first load is in flight there's nothing to show yet and
+  // no failed attempt to retry, so the button is disabled and reads
+  // "Working…". Once a load — initial or regenerate — has failed, `items`
+  // is back to `null` but the user needs a working Regenerate button, not a
+  // disabled one, so `error` excludes that case from "still loading".
+  const isLoading = items === null && !error
 
   return (
     <section className="mb-8">
@@ -50,14 +60,17 @@ export function SuggestionCards({ titleBySlug }: { titleBySlug: Record<string, s
           Start here
         </h2>
         <button
+          type="button"
           onClick={() => void load(true)}
           className="font-[family-name:var(--font-space-mono)] text-xs underline disabled:opacity-50"
-          disabled={items === null}
+          disabled={isLoading}
         >
-          {items === null ? 'Working…' : 'Regenerate'}
+          {isLoading ? 'Working…' : 'Regenerate'}
         </button>
       </div>
-      {items === null ? (
+      {error ? (
+        <p className="text-sm text-red-600">{error}</p>
+      ) : items === null ? (
         <p className="text-sm text-[var(--ink-muted)]">Working out where to start…</p>
       ) : (
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
