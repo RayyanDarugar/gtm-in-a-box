@@ -29,7 +29,7 @@ export type ActionState = {
  * distinct contributors rows. Silently merging them would publish a
  * stranger's contribution under a real person's name, email, and bio.
  */
-async function resolveContributorId(
+export async function resolveContributorId(
   supabase: Awaited<ReturnType<typeof createServerClient>>,
   userId: string,
   displayName: string,

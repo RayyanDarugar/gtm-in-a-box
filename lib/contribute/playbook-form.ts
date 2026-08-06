@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { extractAssets, type AssetKind } from '@/lib/import/normalize'
-import { MOTIONS, type Confidence, type MotionSlug } from '@/lib/types'
+import { MOTIONS, type Confidence, type MotionSlug, type PlaybookStatus } from '@/lib/types'
 
 const CONFIDENCE_VALUES = [
   'unproven',
@@ -87,7 +87,7 @@ export interface PreparedContribution {
   row: {
     source: 'in_app'
     source_hash: null
-    status: 'published'
+    status: PlaybookStatus
     visibility: string
     contributor_id: string | null
     company_slug: string | null
@@ -120,12 +120,13 @@ export function preparePlaybook(
   contributorId: string | null,
   companySlug: string | null,
   createdBy: string,
+  status: PlaybookStatus = 'published',
 ): PreparedContribution {
   return {
     row: {
       source: 'in_app',
       source_hash: null,
-      status: 'published',
+      status,
       visibility: 'public',
       contributor_id: contributorId,
       company_slug: companySlug,

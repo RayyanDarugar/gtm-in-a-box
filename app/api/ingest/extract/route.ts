@@ -1,0 +1,92 @@
+import { NextResponse } from 'next/server'
+import type Anthropic from '@anthropic-ai/sdk'
+import { createServerClient } from '@/lib/supabase/server'
+import { getAnthropicClient, ingestRequestParams } from '@/lib/anthropic'
+import { buildIngestRequest } from '@/lib/ingest/prompt'
+import { candidatesSchema } from '@/lib/ingest/schema'
+import { sanitizeCandidates } from '@/lib/ingest/sanitize'
+import { extractFromPdf, extractFromText, type ExtractResult } from '@/lib/ingest/extract-text'
+import { getJtbdList } from '@/lib/retrieval/jtbd'
+
+// Cold generation has measured comparably long turnaround to a brief; the
+// default serverless timeout is well under that.
+export const maxDuration = 300
+
+/**
+ * Reads a document and returns the candidate plays it describes. Writes
+ * nothing — that is what lets a founder pick which candidates to keep before
+ * anything lands in the database, and what lets an MCP tool call extraction
+ * without side effects.
+ */
+export async function POST(request: Request) {
+  const supabase = await createServerClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
+
+  const form = await request.formData()
+  const file = form.get('file')
+  const pasted = form.get('text')
+
+  let extracted: ExtractResult
+  if (file instanceof File && file.size > 0) {
+    extracted = await extractFromPdf(new Uint8Array(await file.arrayBuffer()))
+  } else if (typeof pasted === 'string') {
+    extracted = extractFromText(pasted)
+  } else {
+    return NextResponse.json({ error: 'Nothing to read here.' }, { status: 400 })
+  }
+  if (!extracted.ok) return NextResponse.json({ error: extracted.detail }, { status: 400 })
+
+  const jtbds = await getJtbdList(supabase)
+  const request_ = buildIngestRequest(jtbds, extracted.text)
+
+  let message: Anthropic.Message
+  try {
+    const stream = getAnthropicClient().messages.stream(ingestRequestParams(request_))
+    message = await stream.finalMessage()
+  } catch (err) {
+    console.error('ingest extract: model call failed', err)
+    return NextResponse.json(
+      { error: 'The model is unavailable right now. Try again in a moment.' },
+      { status: 502 },
+    )
+  }
+
+  if (message.stop_reason === 'refusal') {
+    return NextResponse.json({ error: 'The model declined this request.' }, { status: 422 })
+  }
+
+  if (message.stop_reason === 'max_tokens') {
+    return NextResponse.json(
+      { error: 'The extraction was cut off before it finished. Try again.' },
+      { status: 502 },
+    )
+  }
+
+  const textBlock = message.content.find((b) => b.type === 'text')
+  if (!textBlock || textBlock.type !== 'text') {
+    return NextResponse.json({ error: 'No candidates returned.' }, { status: 502 })
+  }
+
+  let parsedJson: unknown
+  try {
+    parsedJson = JSON.parse(textBlock.text)
+  } catch (err) {
+    console.error('ingest extract: response was not valid JSON', err)
+    return NextResponse.json(
+      { error: 'The extraction response was malformed. Try again.' },
+      { status: 502 },
+    )
+  }
+
+  const parsed = candidatesSchema.safeParse(parsedJson)
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Extraction failed validation.', issues: parsed.error.issues },
+      { status: 502 },
+    )
+  }
+
+  const candidates = sanitizeCandidates(parsed.data.candidates, jtbds.map((j) => j.slug))
+  return NextResponse.json({ candidates })
+}
