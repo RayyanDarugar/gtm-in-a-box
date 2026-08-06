@@ -25,11 +25,12 @@ export type ContextActionState = {
  * (app/(app)/contribute/actions.ts): this action never confirms which case
  * it is.
  *
- * Takes the same `(prevState, formData)` shape as discardDraft so it can be
- * wired into `useActionState` if a future caller wants pending/error state
- * inline; the row control on the context page itself calls this from a small
- * inline Server Action and discards the result, rendering as a plain
- * progressively-enhanced form instead.
+ * Takes the same `(prevState, formData)` shape as discardDraft, and for the
+ * same reason: `ContextDocRemoveButton` (components/ContextDocRemoveButton.tsx)
+ * wires this straight into `useActionState`, the same way DiscardButton wires
+ * up discardDraft, so the row control can show pending state and this
+ * action's own error text instead of going silent while it runs or on the
+ * one failure mode that matters most here — data that didn't actually go away.
  */
 export async function deleteContextDoc(
   _prev: ContextActionState,
@@ -43,18 +44,28 @@ export async function deleteContextDoc(
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'Your session expired. Sign in and try again.' }
 
-    const { data: profile } = await supabase
+    // Both lookups below log their own `error` rather than only checking
+    // `data`: without it, a transient failure reading either table renders
+    // identically to a genuinely missing row — "Your session expired" or
+    // DOC_NOT_FOUND — with nothing in the server log to tell the two apart.
+    const { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('org_id')
       .eq('id', user.id)
       .maybeSingle()
+    if (profileError) {
+      console.error('deleteContextDoc: profile lookup failed', { docId, error: profileError })
+    }
     if (!profile) return { error: 'Your session expired. Sign in and try again.' }
 
-    const { data: doc } = await supabase
+    const { data: doc, error: docError } = await supabase
       .from('org_context_docs')
       .select('id, org_id')
       .eq('id', docId)
       .maybeSingle()
+    if (docError) {
+      console.error('deleteContextDoc: document lookup failed', { docId, error: docError })
+    }
     if (!doc || doc.org_id !== profile.org_id) {
       return { error: DOC_NOT_FOUND }
     }

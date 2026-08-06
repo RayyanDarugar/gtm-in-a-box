@@ -1,6 +1,6 @@
 import { createServerClient } from '@/lib/supabase/server'
 import { IngestPanel } from '@/components/IngestPanel'
-import { deleteContextDoc } from '@/app/(app)/contribute/context/actions'
+import { ContextDocRemoveButton } from '@/components/ContextDocRemoveButton'
 
 /**
  * How much of a filed document to show in the list below, in characters.
@@ -8,12 +8,16 @@ import { deleteContextDoc } from '@/app/(app)/contribute/context/actions'
  * A preview, not a byte/character count: the reason a founder opens this
  * list at all is to judge whether a document is still the right one — a
  * number like "42,318 characters" says nothing about that, but the opening
- * lines of the document itself usually do. There is also no cheaper way to
- * get a count: PostgREST (the only way this app talks to Postgres) can only
- * expose `char_length` as a "computed field" — a new SQL function registered
- * on the table — which is a schema change, and this task is explicitly
- * no-migration. A short preview needs no such function; it's a slice of the
- * text already returned by the same select.
+ * lines of the document itself usually do. A count would be no cheaper to
+ * get, either way: PostgREST (the only way this app talks to Postgres) can
+ * only expose something like `char_length` as a "computed field" — a new SQL
+ * function registered on the table — which is a schema change, and this
+ * task is explicitly no-migration. So the query below fetches each row's
+ * full `extracted_text` regardless of which one this page shows; only the
+ * slice below is ever sent to the client. That's acceptable because the
+ * text itself is bounded — MAX_INPUT_CHARS caps one upload at 120,000
+ * characters and MAX_ORG_CONTEXT_CHARS caps an org's running total at
+ * 300,000 (lib/ingest/extract-text.ts) — not because fetching it is free.
  */
 const PREVIEW_CHARS = 220
 
@@ -66,17 +70,6 @@ export default async function ContributeContextPage() {
     }
   }
 
-  // A plain `<form action>` (no useActionState — see the "Files" scope note
-  // in this task's brief) must resolve to `void`, but deleteContextDoc
-  // returns `ContextActionState` to keep discardDraft's shape. An inline
-  // Server Action closes that gap: it's still `deleteContextDoc` doing the
-  // ownership check and the verified delete, just called and its result
-  // discarded, rather than a second copy of that logic living here.
-  async function removeContextDoc(formData: FormData) {
-    'use server'
-    await deleteContextDoc({}, formData)
-  }
-
   return (
     <section>
       <p className="mb-5 text-[var(--ink-muted)]">
@@ -113,27 +106,7 @@ export default async function ContributeContextPage() {
                     Added {new Date(d.created_at).toLocaleDateString()}
                   </span>
                 </div>
-                {/* Two-step control, not a single click: removal is
-                    unrecoverable — the extracted text is the only copy this
-                    app keeps. <details>/<summary> gives "reveal, then
-                    confirm" without a modal library or client-side state. */}
-                <details className="shrink-0 text-right">
-                  <summary className="cursor-pointer list-none font-[family-name:var(--font-space-mono)] text-xs underline [&::-webkit-details-marker]:hidden">
-                    Remove
-                  </summary>
-                  <form action={removeContextDoc} className="mt-2 flex flex-col items-end gap-1">
-                    <input type="hidden" name="doc_id" value={d.id} />
-                    <span className="max-w-[16rem] text-xs text-[var(--ink-muted)]">
-                      This can&apos;t be undone — the extracted text is the only copy kept here.
-                    </span>
-                    <button
-                      type="submit"
-                      className="font-[family-name:var(--font-space-mono)] text-xs text-red-600 underline"
-                    >
-                      Confirm remove
-                    </button>
-                  </form>
-                </details>
+                <ContextDocRemoveButton docId={d.id} label={d.label ?? 'Untitled document'} />
               </div>
               {d.preview && (
                 <p className="mt-3 text-sm text-[var(--ink-muted)]">

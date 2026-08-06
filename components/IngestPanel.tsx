@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import type { Candidate } from '@/lib/ingest/schema'
 import { CandidateList } from '@/components/CandidateList'
 import { CONTROL, Field, SuccessBanner } from '@/components/PlaybookForm'
@@ -20,6 +21,7 @@ type IngestPanelProps =
  */
 export function IngestPanel(props: IngestPanelProps) {
   const { destination } = props
+  const router = useRouter()
   const [text, setText] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [label, setLabel] = useState('')
@@ -88,6 +90,13 @@ export function IngestPanel(props: IngestPanelProps) {
 
       if (destination === 'context') {
         setContextSaved('Saved. Your next brief will use it.')
+        // /api/ingest/context is a plain API route, not a server action —
+        // there is no revalidatePath to pick this up server-side. Without
+        // this, the context page's list stays on whatever it rendered at
+        // page load, so a first upload here would show this success banner
+        // sitting directly above a list still claiming "Nothing filed yet."
+        // Mirrors CandidateList's own router.refresh() after its save.
+        router.refresh()
       } else {
         setCandidates(Array.isArray(json.candidates) ? json.candidates : [])
       }
