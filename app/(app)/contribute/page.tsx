@@ -1,10 +1,12 @@
 import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase/server'
 import { getJtbdList, type JtbdSummary } from '@/lib/retrieval/jtbd'
+import { getMyToolReviews, getToolOptions, type MyToolReview, type ToolOption } from '@/lib/retrieval/tools'
 import { PlaybookForm } from '@/components/PlaybookForm'
 import { CategoryProposalForm } from '@/components/CategoryProposalForm'
 import { IngestPanel } from '@/components/IngestPanel'
 import { DraftList, type DraftRow } from '@/components/DraftList'
+import { ToolReviewForm } from '@/components/ToolReviewForm'
 
 // assets ( label ) is joined in alongside the playbook's own columns because
 // a marker can survive extraction into a real asset row: extractAssets turns
@@ -66,6 +68,25 @@ export default async function ContributePage() {
     drafts = (data ?? []) as unknown as DraftRow[]
   }
 
+  // A failing tool-list query must not take down the rest of the page — the
+  // ingest panel, draft list, and playbook/category forms above have nothing
+  // to do with it.
+  let tools: ToolOption[] = []
+  try {
+    tools = await getToolOptions(supabase)
+  } catch {
+    // The tool form still renders; its picker just offers "add a new tool" only.
+  }
+
+  let myReviews: Record<string, MyToolReview | undefined> = {}
+  if (user) {
+    try {
+      myReviews = await getMyToolReviews(supabase, user.id)
+    } catch {
+      // The tool form still renders; it just can't pre-fill an existing review.
+    }
+  }
+
   return (
     <main className="mx-auto max-w-2xl p-8">
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
@@ -118,6 +139,22 @@ export default async function ContributePage() {
           style={{ borderColor: 'var(--border)' }}
         >
           <CategoryProposalForm />
+        </div>
+      </section>
+
+      <section id="tools" className="mt-12 scroll-mt-6">
+        <h2 className="mb-1 font-[family-name:var(--font-space-mono)] text-sm uppercase tracking-wide text-[var(--ink-muted)]">
+          Contribute a tool
+        </h2>
+        <p className="mb-5 text-[var(--ink-muted)]">
+          Used something worth knowing about? Rate it, or add your take to a tool that&apos;s
+          already in the directory.
+        </p>
+        <div
+          className="rounded-lg border p-6"
+          style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+        >
+          <ToolReviewForm tools={tools} myReviews={myReviews} />
         </div>
       </section>
     </main>

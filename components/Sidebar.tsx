@@ -11,6 +11,7 @@ import {
   LibraryIcon,
   ProjectsIcon,
   ReviewIcon,
+  ToolsIcon,
 } from './icons'
 import { bandAccent } from '@/lib/brand'
 import type { ShellNav } from '@/lib/retrieval/shell'
@@ -154,6 +155,18 @@ export function Sidebar({
             />
           )}
         </div>
+
+        <GroupLabel icon={<ToolsIcon className="h-3.5 w-3.5" />}>GTM Tools</GroupLabel>
+        {nav.toolCategories.map((t) => (
+          <NavLink
+            key={t.category}
+            href={`/tools#${encodeURIComponent(t.category)}`}
+            label={t.category}
+            count={t.count}
+            accent={bandAccent(t.category)}
+            active={false}
+          />
+        ))}
       </div>
 
       <AccountMenu name={account.name} workspace={account.workspace} />

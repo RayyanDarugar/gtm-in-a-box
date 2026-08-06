@@ -31,7 +31,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     : { data: null }
 
   // A failing sidebar query must not take down the page inside it.
-  let nav: ShellNav = { bands: [], chats: [], projects: [], pendingProposals: 0, savedPlaybookCount: 0 }
+  let nav: ShellNav = {
+    bands: [],
+    chats: [],
+    projects: [],
+    pendingProposals: 0,
+    savedPlaybookCount: 0,
+    toolCategories: [],
+  }
   try {
     nav = await getShellNav(supabase, { admin })
   } catch {

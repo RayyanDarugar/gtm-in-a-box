@@ -13,7 +13,7 @@ export function ToolReviewForm({
   myReviews,
 }: {
   tools: ToolOption[]
-  myReviews: Record<string, MyToolReview>
+  myReviews: Record<string, MyToolReview | undefined>
 }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(submitToolReview, {})
   const fe = state.fieldErrors ?? {}

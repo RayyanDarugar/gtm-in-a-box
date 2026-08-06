@@ -91,3 +91,13 @@ export function ReviewIcon({ className }: IconProps) {
     </svg>
   )
 }
+
+/** A wrench-like crossed pair — tools. GTM Tools. */
+export function ToolsIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 18 18" className={className ?? base} aria-hidden="true">
+      <rect x="7.5" y="1" width="3" height="16" rx="1.5" fill="var(--mint)" transform="rotate(45 9 9)" />
+      <rect x="7.5" y="1" width="3" height="16" rx="1.5" fill="var(--mint)" opacity="0.55" transform="rotate(-45 9 9)" />
+    </svg>
+  )
+}

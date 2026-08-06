@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { STAGE_GROUP_OPTIONS } from '@/lib/contribute/category-form'
 import { getJtbdList } from '@/lib/retrieval/jtbd'
 import { isMissingRelationError } from '@/lib/retrieval/projects'
+import { getToolCategoryCounts, type ToolCategoryCount } from '@/lib/retrieval/tools'
 import { createServiceClient } from '@/lib/supabase/service'
 import type { Turn } from '@/lib/chat-turn'
 
@@ -16,6 +17,7 @@ export type ShellNav = {
   /** Always 0 for non-admins — the count is never fetched for them. */
   pendingProposals: number
   savedPlaybookCount: number
+  toolCategories: ToolCategoryCount[]
 }
 
 /** How many recent conversations the sidebar lists. */
@@ -116,11 +118,12 @@ export async function getShellNav(
   db: SupabaseClient,
   opts: { admin: boolean },
 ): Promise<ShellNav> {
-  const [jtbds, chats, projects, savedPlaybookCount] = await Promise.all([
+  const [jtbds, chats, projects, savedPlaybookCount, toolCategories] = await Promise.all([
     getJtbdList(db),
     getRecentChats(db),
     getActiveProjects(db),
     getSavedPlaybookCount(db),
+    getToolCategoryCounts(db),
   ])
 
   let pendingProposals = 0
@@ -141,7 +144,14 @@ export async function getShellNav(
     pendingProposals = count ?? 0
   }
 
-  return { bands: groupBandCounts(jtbds), chats, projects, pendingProposals, savedPlaybookCount }
+  return {
+    bands: groupBandCounts(jtbds),
+    chats,
+    projects,
+    pendingProposals,
+    savedPlaybookCount,
+    toolCategories,
+  }
 }
 
 /** Pulls the citation ids off one message's `citations` column, tolerating
