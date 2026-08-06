@@ -21,6 +21,7 @@ export function IngestPanel({ titleBySlug }: { titleBySlug: Record<string, strin
   const [text, setText] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [label, setLabel] = useState('')
+  const [notes, setNotes] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [contextSaved, setContextSaved] = useState<string | null>(null)
@@ -72,6 +73,7 @@ export function IngestPanel({ titleBySlug }: { titleBySlug: Record<string, strin
       form.set('text', text)
     }
     if (destination === 'context') form.set('label', label)
+    if (destination === 'play') form.set('notes', notes)
 
     const url = destination === 'play' ? '/api/ingest/extract' : '/api/ingest/context'
 
@@ -178,6 +180,23 @@ export function IngestPanel({ titleBySlug }: { titleBySlug: Record<string, strin
           </button>
         )}
       </div>
+
+      {destination === 'play' && (
+        <Field
+          name="notes"
+          label="Anything we should look for? (optional)"
+          help="Name the concepts or processes worth pulling out — an approach spread across a long conversation is the easiest thing to miss. This points at what matters; it can't add facts the document doesn't contain."
+        >
+          <textarea
+            id="notes"
+            rows={3}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="e.g. we spent most of this on how we run design-partner discovery"
+            className={CONTROL}
+          />
+        </Field>
+      )}
 
       {candidates !== null && candidates.length === 0 && (
         <p className="text-sm text-[var(--ink-muted)]">

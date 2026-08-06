@@ -5,7 +5,12 @@ import { getAnthropicClient, ingestRequestParams } from '@/lib/anthropic'
 import { buildIngestRequest } from '@/lib/ingest/prompt'
 import { candidatesSchema } from '@/lib/ingest/schema'
 import { sanitizeCandidates } from '@/lib/ingest/sanitize'
-import { extractFromPdf, extractFromText, type ExtractResult } from '@/lib/ingest/extract-text'
+import {
+  MAX_NOTES_CHARS,
+  extractFromPdf,
+  extractFromText,
+  type ExtractResult,
+} from '@/lib/ingest/extract-text'
 import { getJtbdList } from '@/lib/retrieval/jtbd'
 
 // Cold generation has measured comparably long turnaround to a brief; the
@@ -37,8 +42,23 @@ export async function POST(request: Request) {
   }
   if (!extracted.ok) return NextResponse.json({ error: extracted.detail }, { status: 400 })
 
+  // Optional steer — "we spent most of this on the design-partner process".
+  // Rejected rather than truncated if oversized, matching how this path treats
+  // an over-budget document: a silently clipped instruction is worse than none,
+  // because the founder cannot tell which half the model acted on.
+  const rawNotes = form.get('notes')
+  const notes = typeof rawNotes === 'string' ? rawNotes.trim() : ''
+  if (notes.length > MAX_NOTES_CHARS) {
+    return NextResponse.json(
+      {
+        error: `That note is ${notes.length.toLocaleString('en-US')} characters. Keep it under ${MAX_NOTES_CHARS.toLocaleString('en-US')} — it is meant to point at what matters, not to restate the document.`,
+      },
+      { status: 400 },
+    )
+  }
+
   const jtbds = await getJtbdList(supabase)
-  const request_ = buildIngestRequest(jtbds, extracted.text)
+  const request_ = buildIngestRequest(jtbds, extracted.text, notes)
 
   let message: Anthropic.Message
   try {

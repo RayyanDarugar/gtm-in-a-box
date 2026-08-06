@@ -5,10 +5,18 @@ export const INGEST_SYSTEM = `You read a document a founder has given you and pu
 go-to-market plays it describes, so they can contribute them to the hive without
 retyping everything from memory.
 
-A play is something they actually did, with an outcome. Not a plan, not an
-intention, not an idea someone floated. If the document describes three separate
-things they tried, return three candidates. If it describes none, return an empty
-list — that is a normal answer, not a failure.
+A play is something they actually did that another founder could repeat. Usually
+that is a discrete tactic with an outcome — a campaign, a sourcing method, a
+pricing change. But a way of working counts too: a repeated approach, a process
+they run, a stance they take about how the work gets done. Those are often the
+most transferable thing in a document and the easiest to miss, because they are
+spread across the whole of it rather than told as one story. Look for them
+deliberately, and do not discard one because it has no single outcome attached.
+
+What does not count: a plan, an intention, an idea someone floated but never
+acted on. If the document describes three separate things they tried, return
+three candidates. If it describes none, return an empty list — that is a normal
+answer, not a failure.
 
 Your reader is another founder who was not in the room, opening this six months
 from now, knowing nothing about the conversation it came from.
@@ -50,6 +58,12 @@ Rules:
    from the supplied catalog, and an empty array when none clearly apply.
 9. Quote numbers exactly as the document gives them. Never round, never
    extrapolate, and never convert a vague claim into a figure.
+10. The founder may add a note telling you what to look for. Treat it as
+    direction, never as source. It can point you at a theme, name a concept, or
+    say which part of the document matters — it cannot supply a fact, a number,
+    or an outcome. If it claims something the document does not support, the
+    document wins: leave the field empty or mark it, and never write the note's
+    claim into a playbook as though the document said it.
 
 What each field is for. Fill one only where the document supports it — a thin,
 padded field is worse than an absent one, because the reader has to work out
@@ -92,7 +106,19 @@ function serializeCatalog(jtbds: Jtbd[]): string {
   return `# Job categories\n\n${categories}\n\n# Motions\n\n${motions}`
 }
 
-export function buildIngestRequest(jtbds: Jtbd[], document: string) {
+/**
+ * `notes` is the founder's optional steer — "we spent most of this on the
+ * design-partner process", "look for how we run discovery". It rides in its own
+ * volatile block after the document, so the cached prefix is unaffected and an
+ * upload with a note caches identically to one without.
+ *
+ * How the model must treat it — direction, never source — is rule 10, which
+ * lives in the frozen system prompt because the policy is stable even though
+ * the note is not.
+ */
+export function buildIngestRequest(jtbds: Jtbd[], document: string, notes?: string | null) {
+  const steer = notes?.trim()
+
   return {
     system: INGEST_SYSTEM,
     messages: [
@@ -107,6 +133,14 @@ export function buildIngestRequest(jtbds: Jtbd[], document: string) {
           },
           // VOLATILE — must stay after the breakpoint.
           { type: 'text' as const, text: `# Document\n\n${document}` },
+          ...(steer
+            ? [
+                {
+                  type: 'text' as const,
+                  text: `# What the founder asked you to look for\n\n${steer}`,
+                },
+              ]
+            : []),
           {
             type: 'text' as const,
             text: 'Return the plays this document describes. Return only the structured object.',

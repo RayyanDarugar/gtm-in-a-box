@@ -9,6 +9,15 @@ import { extractText as unpdfExtractText, getDocumentProxy } from 'unpdf'
 export const MAX_INPUT_CHARS = 120_000
 
 /**
+ * The optional steering note on an upload. Two thousand characters is several
+ * paragraphs — enough to name the concepts and processes worth looking for,
+ * and far short of somewhere to paste a second document. The note is direction
+ * for the model, never a source of facts (see rule 10 in the ingest prompt), so
+ * length beyond this buys nothing and only dilutes the real document.
+ */
+export const MAX_NOTES_CHARS = 2_000
+
+/**
  * Ceiling on the sum of `length(extracted_text)` across one org's
  * `org_context_docs` rows, existing plus incoming. This is not about any one
  * upload — MAX_INPUT_CHARS already bounds that — it is about the org's
