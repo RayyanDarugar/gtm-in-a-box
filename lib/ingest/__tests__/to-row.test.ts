@@ -28,6 +28,26 @@ function candidate(over: Partial<Candidate> = {}): Candidate {
 
 const ARGS = ['jtbd-uuid', 'contributor-uuid', null, 'user-uuid'] as const
 
+// The full list `to-row.ts`'s `freeText` sweep is built from. Enumerated
+// rather than trusting the array to stay complete — this is exactly the list
+// a future edit could silently shrink.
+const FREE_TEXT_FIELDS = [
+  'one_sentence',
+  'what_we_tried',
+  'use_when',
+  'do_not_use_when',
+  'desired_outcome',
+  'progress_signals',
+  'inputs_required',
+  'outputs_produced',
+  'what_worked',
+  'what_did_not_work',
+  'evidence',
+  'customization',
+  'open_questions',
+  'assets_raw',
+] as const satisfies readonly (keyof Candidate)[]
+
 describe('candidateToRow', () => {
   // The whole quarantine turns on this: a marker anywhere means the row cannot
   // reach a prompt until a human clears it.
@@ -39,8 +59,19 @@ describe('candidateToRow', () => {
     expect(out.row.status).toBe('needs_review')
   })
 
-  it('marks a candidate with a marker in any other field as needs_review', () => {
-    const out = candidateToRow(candidate({ evidence: '[NEED FROM YOU] the numbers' }), ...ARGS)
+  // Covers every field the freeText sweep is supposed to watch, not just one
+  // of the fourteen — dropping any other field from that array is a silent
+  // quarantine hole this loop is built to catch. confidence is pinned to a
+  // real value so confidenceMissing/confidence.needsReview stay false and
+  // the assertion can only pass because of the freeText marker itself.
+  it.each(FREE_TEXT_FIELDS)('marks a candidate with a marker in %s as needs_review', (field) => {
+    const out = candidateToRow(
+      candidate({
+        confidence: 'Repeated successfully',
+        [field]: '[NEED FROM YOU] filler',
+      } as Partial<Candidate>),
+      ...ARGS,
+    )
     expect(out.row.status).toBe('needs_review')
   })
 
@@ -48,6 +79,15 @@ describe('candidateToRow', () => {
   // so a candidate with merely absent confidence would otherwise publish.
   it('marks a candidate with no confidence at all as needs_review', () => {
     const out = candidateToRow(candidate({ confidence: null }), ...ARGS)
+    expect(out.row.status).toBe('needs_review')
+  })
+
+  // Guards the marker check from regressing into a marker-*only* check: a
+  // confidence that is neither "[NEED FROM YOU]..." nor one of the four known
+  // values must still quarantine, or normalizeConfidence's fallback branch
+  // could stop being exercised without any test noticing.
+  it('marks a candidate with an unrecognized, non-marker confidence as needs_review', () => {
+    const out = candidateToRow(candidate({ confidence: 'pretty sure it works' }), ...ARGS)
     expect(out.row.status).toBe('needs_review')
   })
 

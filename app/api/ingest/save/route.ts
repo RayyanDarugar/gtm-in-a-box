@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { resolveContributorId } from '@/app/(app)/contribute/actions'
+import { deleteOrphanedPlaybook, resolveContributorId } from '@/lib/contribute/contributor'
 import { createServerClient } from '@/lib/supabase/server'
 import { candidatesSchema } from '@/lib/ingest/schema'
 import { sanitizeCandidates } from '@/lib/ingest/sanitize'
@@ -80,28 +80,49 @@ export async function POST(request: Request) {
       .insert(prepared.row)
       .select('id')
       .single()
-    if (insertErr || !inserted) continue
+    if (insertErr || !inserted) {
+      console.error('ingest save: playbook insert failed', {
+        jtbdSlug: candidate.jtbd_slug,
+        error: insertErr,
+      })
+      continue
+    }
     const playbookId = inserted.id as string
 
     // Mirrors submitPlaybook: the playbook row is live the moment it lands,
     // and there is no owner-facing repair path, so a failed child insert
     // rolls back the parent rather than leaving a half-written row behind.
-    let ok = true
+    // deleteOrphanedPlaybook — not a bare .delete() — because under RLS a
+    // DELETE matching no row the caller may delete returns success with zero
+    // rows affected rather than an error, so the rollback itself must be
+    // verified or a failed one is indistinguishable from a successful one.
+    let childError: unknown = null
     if (prepared.motions.length) {
       const { error } = await supabase
         .from('playbook_motions')
         .insert(prepared.motions.map((m) => ({ playbook_id: playbookId, motion_slug: m })))
-      if (error) ok = false
+      if (error) childError = error
     }
-    if (ok && prepared.assets.length) {
+    if (!childError && prepared.assets.length) {
       const { error } = await supabase
         .from('assets')
         .insert(prepared.assets.map((a) => ({ playbook_id: playbookId, ...a })))
-      if (error) ok = false
+      if (error) childError = error
     }
 
-    if (!ok) {
-      await supabase.from('playbooks').delete().eq('id', playbookId)
+    if (childError) {
+      console.error('ingest save: motions/assets insert failed', {
+        playbookId,
+        jtbdSlug: candidate.jtbd_slug,
+        error: childError,
+      })
+      const rollback = await deleteOrphanedPlaybook(supabase, playbookId)
+      if (!rollback.removed) {
+        console.error('ingest save: rollback did not remove the orphaned playbook', {
+          playbookId,
+          jtbdSlug: candidate.jtbd_slug,
+        })
+      }
       continue
     }
 
