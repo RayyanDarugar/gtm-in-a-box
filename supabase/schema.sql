@@ -466,6 +466,13 @@ create policy contribute_tool on tools for insert to authenticated
 -- unnoticed by the check and the delete through. `is distinct from` treats
 -- null as an ordinary unequal value, so a de-authored review still counts
 -- as someone else's and still blocks the delete.
+--
+-- The `not exists` subquery below reads `tool_reviews` under the caller's
+-- own RLS, and only sees other people's reviews because `kb_read` on
+-- tool_reviews is `using (true)`. If that read policy is ever narrowed to
+-- own-rows-only, the subquery would find nothing regardless of who else
+-- reviewed the tool, `not exists` would be true unconditionally, and this
+-- guard would silently stop guarding while still looking correct.
 create policy contribute_tool_delete on tools for delete to authenticated
   using (
     created_by = auth.uid()
