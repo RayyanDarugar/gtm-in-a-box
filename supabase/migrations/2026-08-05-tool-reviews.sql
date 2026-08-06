@@ -5,7 +5,18 @@ create table tools (
   name            text not null,
   normalized_name text unique not null,
   link            text,
-  category        text not null,
+  category        text not null
+                    check (category in (
+                      'CRM & sales engagement',
+                      'Marketing automation & email',
+                      'Advertising & paid media',
+                      'Analytics & attribution',
+                      'Data, enrichment & intent',
+                      'Content, SEO & social',
+                      'Scheduling & meetings',
+                      'Community & support',
+                      'Other'
+                    )),
   created_by      uuid references profiles(id) on delete set null,
   created_at      timestamptz not null default now()
 );
@@ -24,7 +35,8 @@ create table tool_reviews (
   good_for        text,
   bad_for         text,
   tips_and_tricks text,
-  created_at      timestamptz not null default now()
+  created_at      timestamptz not null default now(),
+  unique (tool_id, created_by)
 );
 create index tool_reviews_tool_idx on tool_reviews (tool_id, created_at desc);
 
@@ -37,11 +49,29 @@ create policy kb_read on tool_reviews for select to authenticated using (true);
 create policy contribute_tool on tools for insert to authenticated
   with check (created_by = auth.uid());
 
--- Mirrors contribute_playbook_delete: lets a failed tool+review submission
--- roll back the tool it just created instead of leaving an orphan with zero
--- reviews sitting in the directory.
+-- Lets a failed tool+review submission roll back the tool it just created,
+-- but only while no one else has reviewed it yet. tool_reviews.tool_id is
+-- on delete cascade, and FK cascades bypass RLS entirely — so an
+-- unconditional version of this policy would let a tool's creator delete it,
+-- and every review anyone else had attached to it, at any time after the
+-- fact, not just during the failed submission this was written to unwind.
 create policy contribute_tool_delete on tools for delete to authenticated
-  using (created_by = auth.uid());
+  using (
+    created_by = auth.uid()
+    and not exists (
+      select 1 from tool_reviews r
+      where r.tool_id = tools.id and r.created_by <> auth.uid()
+    )
+  );
 
 create policy contribute_tool_review on tool_reviews for insert to authenticated
   with check (created_by = auth.uid());
+
+-- Lets a contributor revise their own review — typos and updated
+-- experience — without opening a second row. `unique (tool_id, created_by)`
+-- above means a second submission for the same tool now fails instead of
+-- silently padding the count, so an edit path is this policy's only way to
+-- fix one. `with check` re-pins created_by so a row can't be reattributed to
+-- someone else on the way out.
+create policy contribute_tool_review_update on tool_reviews for update to authenticated
+  using (created_by = auth.uid()) with check (created_by = auth.uid());
