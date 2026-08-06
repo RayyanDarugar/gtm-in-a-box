@@ -4,6 +4,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { getAnthropicClient, briefRequestParams } from '@/lib/anthropic'
 import { buildBriefRequest, corpusHash, profileHash } from '@/lib/prompts/brief'
 import { briefSchema } from '@/lib/prompts/schemas'
+import { sanitizeBriefCitations } from '@/lib/prompts/sanitize'
 import { MODEL, PROMPT_VERSION } from '@/lib/prompts/model'
 import { briefCacheDecision } from '@/lib/prompts/cache'
 import { getPlaybooksForJtbd, PUBLISHED_JTBD_FILTER } from '@/lib/retrieval/jtbd'
@@ -129,11 +130,17 @@ export async function POST(
     )
   }
 
+  // Exactly what serializeCorpus injected — it filters to published, so
+  // anything else was never in the model's context and cannot be a real
+  // citation.
+  const injectedIds = playbooks.filter((p) => p.status === 'published').map((p) => p.id)
+  const brief = sanitizeBriefCitations(parsed.data, injectedIds)
+
   await supabase.from('briefs').upsert(
     {
       org_id: org.id,
       jtbd_id: jtbdId,
-      content: parsed.data,
+      content: brief,
       corpus_hash: cHash,
       profile_hash: pHash,
       model: MODEL,
@@ -143,5 +150,5 @@ export async function POST(
     { onConflict: 'org_id,jtbd_id' },
   )
 
-  return NextResponse.json({ brief: parsed.data, cached: false, stale: false })
+  return NextResponse.json({ brief, cached: false, stale: false })
 }
