@@ -28,9 +28,14 @@ function candidate(over: Partial<Candidate> = {}): Candidate {
 
 const ARGS = ['jtbd-uuid', 'contributor-uuid', null, 'user-uuid'] as const
 
-// The full list `to-row.ts`'s `freeText` sweep is built from. Enumerated
-// rather than trusting the array to stay complete — this is exactly the list
-// a future edit could silently shrink.
+// candidateToRow no longer sweeps these fields for a placeholder marker —
+// status is unconditional, see the comment on candidateToRow. This is the
+// full set of free-text fields a candidate carries, kept here so the tests
+// below can exercise candidateToRow across every shape the extractor
+// produces. The equivalent sweep is still live, and still marker-driven, at
+// app/(app)/contribute/actions.ts:224-239. That file has no test file and
+// cannot have one under this project's config, so that sweep's field list is
+// untested — a known gap, not addressed by this file.
 const FREE_TEXT_FIELDS = [
   'one_sentence',
   'what_we_tried',
@@ -49,8 +54,11 @@ const FREE_TEXT_FIELDS = [
 ] as const satisfies readonly (keyof Candidate)[]
 
 describe('candidateToRow', () => {
-  // The whole quarantine turns on this: a marker anywhere means the row cannot
-  // reach a prompt until a human clears it.
+  // Status is unconditional now (see the comment on candidateToRow), so a
+  // marker no longer has to be present for this to pass — a row with a
+  // marker still cannot reach a prompt until a human clears it, but that is
+  // true of every ingested row, marker or not. Kept as documentation of one
+  // real extractor shape.
   it('marks a candidate with a marker as needs_review', () => {
     const out = candidateToRow(
       candidate({ confidence: '[NEED FROM YOU] how many times' }),
@@ -59,11 +67,14 @@ describe('candidateToRow', () => {
     expect(out.row.status).toBe('needs_review')
   })
 
-  // Covers every field the freeText sweep is supposed to watch, not just one
-  // of the fourteen — dropping any other field from that array is a silent
-  // quarantine hole this loop is built to catch. confidence is pinned to a
-  // real value so confidenceMissing/confidence.needsReview stay false and
-  // the assertion can only pass because of the freeText marker itself.
+  // Status is unconditional now, so this passes for any input, marker or
+  // not — that is the correct consequence of the fix, not evidence of marker
+  // coverage. Kept, with confidence pinned to a real value, because it still
+  // documents that a candidate with a marker in any of the fourteen
+  // free-text fields is a shape candidateToRow actually receives and still
+  // quarantines (trivially, along with everything else). It does not
+  // exercise a marker-detection code path — that path no longer exists here;
+  // see the comment on FREE_TEXT_FIELDS above for where it moved.
   it.each(FREE_TEXT_FIELDS)('marks a candidate with a marker in %s as needs_review', (field) => {
     const out = candidateToRow(
       candidate({
@@ -75,17 +86,21 @@ describe('candidateToRow', () => {
     expect(out.row.status).toBe('needs_review')
   })
 
-  // The hole this closes: normalizeConfidence(null) returns needsReview false,
-  // so a candidate with merely absent confidence would otherwise publish.
+  // Status is unconditional now, so this passes regardless of confidence.
+  // Kept because it still documents a real extractor shape (confidence
+  // absent entirely) and keeps normalizeConfidence(null) — needsReview:
+  // false, value: null — exercised and under test, even though that
+  // needsReview value no longer feeds the status decision here.
   it('marks a candidate with no confidence at all as needs_review', () => {
     const out = candidateToRow(candidate({ confidence: null }), ...ARGS)
     expect(out.row.status).toBe('needs_review')
   })
 
-  // Guards the marker check from regressing into a marker-*only* check: a
-  // confidence that is neither "[NEED FROM YOU]..." nor one of the four known
-  // values must still quarantine, or normalizeConfidence's fallback branch
-  // could stop being exercised without any test noticing.
+  // Status is unconditional now, so this passes regardless of confidence.
+  // Kept because it still documents a real extractor shape (a confidence
+  // string that is neither a "[NEED FROM YOU]..." marker nor one of the four
+  // known values) and keeps normalizeConfidence's fallback branch — for
+  // unrecognized text — exercised and under test.
   it('marks a candidate with an unrecognized, non-marker confidence as needs_review', () => {
     const out = candidateToRow(candidate({ confidence: 'pretty sure it works' }), ...ARGS)
     expect(out.row.status).toBe('needs_review')

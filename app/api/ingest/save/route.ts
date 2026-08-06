@@ -7,8 +7,9 @@ import { candidateToRow } from '@/lib/ingest/to-row'
 import { getJtbdList } from '@/lib/retrieval/jtbd'
 
 /**
- * Persists candidates the founder chose to keep, as needs_review or
- * published rows depending on what candidateToRow decides.
+ * Persists candidates the founder chose to keep. Every row candidateToRow
+ * produces is needs_review, unconditionally — an ingested row is never born
+ * published, see the comment on candidateToRow itself for why.
  *
  * Reachable independently of /api/ingest/extract, so nothing here trusts the
  * body: the candidates are re-parsed with candidatesSchema and re-run
