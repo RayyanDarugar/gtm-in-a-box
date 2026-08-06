@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseOnboarding } from '@/lib/org-profile'
+import { parseCompanySettings, parseOnboarding } from '@/lib/org-profile'
 
 function fd(entries: [string, string][]): FormData {
   const f = new FormData()
@@ -39,5 +39,24 @@ describe('parseOnboarding', () => {
     expect(parseOnboarding(fd([['icp', '  Platform engineers ']])).icp).toBe(
       'Platform engineers',
     )
+  })
+})
+
+describe('parseCompanySettings', () => {
+  it('carries every onboarding field plus a trimmed name', () => {
+    const parsed = parseCompanySettings(
+      fd([
+        ['name', '  Acme Inc  '],
+        ['description', 'LLM observability'],
+        ['target_motions', 'plg-self-serve'],
+      ]),
+    )
+    expect(parsed.name).toBe('Acme Inc')
+    expect(parsed.description).toBe('LLM observability')
+    expect(parsed.target_motions).toEqual(['plg-self-serve'])
+  })
+
+  it('returns an empty string, not null, for a missing name', () => {
+    expect(parseCompanySettings(fd([])).name).toBe('')
   })
 })

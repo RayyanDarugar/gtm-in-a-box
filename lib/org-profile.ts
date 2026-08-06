@@ -42,3 +42,12 @@ export function parseOnboarding(form: FormData): OnboardingInput {
       .filter((v) => validMotions.has(v as MotionSlug)) as MotionSlug[],
   }
 }
+
+export type CompanySettingsInput = OnboardingInput & { name: string }
+
+/** Same fields as onboarding, plus the company name — editable any time from
+ *  `/team`, unlike onboarding which only runs once at sign-up. `name`
+ *  comes back trimmed but unvalidated; the caller rejects it empty. */
+export function parseCompanySettings(form: FormData): CompanySettingsInput {
+  return { name: text(form, 'name') ?? '', ...parseOnboarding(form) }
+}
