@@ -618,9 +618,10 @@ export async function submitToolReview(
   }
 
   // 'layout' revalidates '/tools' and everything nested under it, the same
-  // trick toggleSavedPlaybook uses for '/saved'. Unlike that one, this route
-  // does not exist in this tree yet (Task 5) — nothing here currently reads
-  // this revalidation, but the call is forward-looking for when it does.
+  // trick toggleSavedPlaybook uses for '/saved'. '/tools' (Task 5) is what
+  // reads the tool directory this review just changed, and the 'layout'
+  // scope also reaches app/(app)/layout.tsx, which is what re-derives the
+  // sidebar's per-category tool counts via getShellNav → getToolCategoryCounts.
   revalidatePath('/tools', 'layout')
   return result
 }
