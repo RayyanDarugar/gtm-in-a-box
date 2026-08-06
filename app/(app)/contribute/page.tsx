@@ -6,10 +6,16 @@ import { CategoryProposalForm } from '@/components/CategoryProposalForm'
 import { IngestPanel } from '@/components/IngestPanel'
 import { DraftList, type DraftRow } from '@/components/DraftList'
 
+// assets ( label ) is joined in alongside the playbook's own columns because
+// a marker can survive extraction into a real asset row: extractAssets turns
+// a placeholder left in the "Assets" textarea into a doc-kind asset whose
+// label is that literal text. updateDraftPlaybook checks for exactly this —
+// see its freeText array — so DraftList's count has to see the same rows or
+// the two disagree about whether a draft is actually ready to publish.
 const DRAFT_COLUMNS =
   'id, jtbd_id, one_sentence, what_we_tried, use_when, do_not_use_when, desired_outcome, ' +
   'progress_signals, inputs_required, outputs_produced, what_worked, what_did_not_work, ' +
-  'evidence, customization, open_questions'
+  'evidence, customization, open_questions, assets ( label )'
 
 export default async function ContributePage() {
   const supabase = await createServerClient()

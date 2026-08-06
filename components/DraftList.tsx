@@ -6,7 +6,7 @@ import { discardDraft, type ActionState } from '@/app/(app)/contribute/actions'
 
 /** One of the caller's own needs_review playbooks, as loaded by
  *  ContributePage — just enough to render a summary card and count how many
- *  fields still carry an extraction marker. */
+ *  places still carry an extraction marker, including its assets. */
 export interface DraftRow {
   id: string
   jtbd_id: string
@@ -23,24 +23,32 @@ export interface DraftRow {
   evidence: string | null
   customization: string | null
   open_questions: string | null
+  /** A marker left in the draft page's "Assets" textarea survives
+   *  extractAssets as a real asset row, label holding the literal text — see
+   *  updateDraftPlaybook's freeText array, which checks the same thing on
+   *  the submitted form. ContributePage joins this in for exactly that
+   *  reason. */
+  assets: { label: string | null }[]
 }
 
 /**
- * How many of a draft's free-text fields still carry the extraction
- * placeholder. Mirrors CandidateList's own markerCount — same marker, same
- * "count, don't just flag" — but over a saved playbook row's columns rather
- * than a freshly extracted candidate.
+ * How many places in a draft still carry the extraction placeholder — the
+ * same real-world question updateDraftPlaybook asks with its own freeText
+ * array (app/(app)/contribute/actions.ts): is there a marker anywhere the
+ * founder can see and edit. Thirteen playbook columns plus every asset's
+ * label, because a marker that only ever lived in the "Assets" textarea
+ * still round-trips onto the form (the draft page rejoins asset rows back
+ * into that field) and is exactly as publish-blocking as one anywhere else.
+ * Mirrors CandidateList's own markerCount — same marker, same "count, don't
+ * just flag" — but over a saved playbook row and its assets rather than a
+ * freshly extracted candidate.
  *
- * These thirteen names must match updateDraftPlaybook's own freeText array
- * in app/(app)/contribute/actions.ts exactly, field for field — that
- * function is what decides whether a draft actually publishes, and this
- * count is the only preview of that decision a founder sees before opening
- * one. They were allowed to drift once already (actions.ts also checked
- * assets_raw, which has no equivalent here — the playbooks table has no
- * such column, so a marker only ever living in that textarea was invisible
- * to this count but still blocked the save), producing a draft that read
- * "0 fields need you" and then silently refused to publish. If either list
- * changes, change both.
+ * These two checks drifted apart once already, when assets_raw was dropped
+ * from updateDraftPlaybook's side to make it match a DraftRow that could not
+ * yet see asset labels — a draft would read "0 fields need you" here and
+ * then quietly publish with a literal "[NEED …]" string as a real asset. The
+ * fix was to give this list the same visibility, not to lower the other
+ * side. If either list changes, change both.
  */
 function markerCount(draft: DraftRow): number {
   const fields = [
@@ -57,6 +65,7 @@ function markerCount(draft: DraftRow): number {
     draft.evidence,
     draft.customization,
     draft.open_questions,
+    ...draft.assets.map((a) => a.label),
   ]
   return fields.filter((v) => typeof v === 'string' && /\[NEED\b/i.test(v)).length
 }

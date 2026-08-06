@@ -211,18 +211,16 @@ export async function updateDraftPlaybook(
       ? parsed.value.confidence.replace(/_/g, ' ')
       : null
     const confidence = normalizeConfidence(confidenceText)
-    // These thirteen names must match DraftList's own markerCount exactly —
-    // that list is what a founder reads as "N fields need you" before ever
-    // opening this draft, and it can only ever see the playbooks row's own
-    // columns. assets_raw is deliberately NOT included here even though
-    // candidateToRow's freeText does include it: the playbooks table has no
-    // assets_raw column (extractAssets consumes it into structured `assets`
-    // rows at write time, in preparePlaybook below), so a marker that only
-    // ever lived in that textarea is invisible to the list's count and would
-    // silently disagree with it — see the comment on markerCount in
-    // DraftList.tsx. Once extracted, that text still becomes an asset's
-    // `label`, so a marker left there is not hidden, just no longer a
-    // publish-blocking one from this action's point of view.
+    // Same fourteen values candidateToRow checks for a fresh extraction,
+    // assets_raw included: the draft page rejoins a draft's saved asset rows
+    // back into this same textarea (see the draft page's assetsText), so a
+    // marker sitting in an asset's label round-trips onto the form and is
+    // exactly as editable, and exactly as publish-blocking, as one in any
+    // other field. Dropping it here once let a draft publish with a literal
+    // "[NEED …]" string as a real, rendered asset — see DraftList's own
+    // markerCount, which counts the same fourteen-field question ("is there
+    // a marker anywhere the founder can see") over what a saved row can
+    // expose: its thirteen columns plus its assets' labels.
     const freeText = [
       parsed.value.one_sentence,
       parsed.value.what_we_tried,
@@ -237,6 +235,7 @@ export async function updateDraftPlaybook(
       parsed.value.evidence,
       parsed.value.customization,
       parsed.value.open_questions,
+      parsed.value.assets_raw,
     ]
     const needsReview = confidence.needsReview || hasPlaceholder(freeText)
     const status: PlaybookStatus = needsReview ? 'needs_review' : 'published'
