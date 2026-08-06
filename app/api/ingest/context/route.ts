@@ -63,8 +63,8 @@ export async function POST(request: Request) {
           `Your org already has ${existingChars.toLocaleString('en-US')} characters of saved ` +
           `context, and this document adds ${incomingChars.toLocaleString('en-US')} more — ` +
           `together that passes the ${MAX_ORG_CONTEXT_CHARS.toLocaleString('en-US')}-character ` +
-          'org limit. There is no self-serve way to remove an older document yet — ask an admin ' +
-          'to delete one, or trim this document and try again.',
+          'org limit. Remove an older document from the list above, or trim this document and ' +
+          'try again.',
       },
       { status: 400 },
     )

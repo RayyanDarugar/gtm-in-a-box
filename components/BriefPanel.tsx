@@ -59,7 +59,7 @@ export function BriefPanel({ jtbdId, orgName }: { jtbdId: string; orgName: strin
 
       {stale && (
         <p className="mt-2 text-sm" style={{ color: 'var(--persimmon)' }}>
-          New playbooks have landed since this was written. Regenerate to include them.
+          Something this was based on has changed. Regenerate to bring it up to date.
         </p>
       )}
 

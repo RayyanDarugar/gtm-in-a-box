@@ -90,11 +90,18 @@ export function IngestPanel(props: IngestPanelProps) {
 
       if (destination === 'context') {
         setContextSaved('Saved. Your next brief will use it.')
+        // Unlike the play branch's terminal handoff to CandidateList, this
+        // page exists to manage a collection — filing one document doesn't
+        // mean the founder is done, so the form stays up for the next one.
+        // Clear what would otherwise carry over into a second submission.
+        setText('')
+        setLabel('')
+        clearFile()
         // /api/ingest/context is a plain API route, not a server action —
         // there is no revalidatePath to pick this up server-side. Without
         // this, the context page's list stays on whatever it rendered at
         // page load, so a first upload here would show this success banner
-        // sitting directly above a list still claiming "Nothing filed yet."
+        // sitting above a list still claiming "Nothing filed yet."
         // Mirrors CandidateList's own router.refresh() after its save.
         router.refresh()
       } else {
@@ -112,90 +119,94 @@ export function IngestPanel(props: IngestPanelProps) {
     return <CandidateList candidates={candidates} titleBySlug={props.titleBySlug} />
   }
 
-  if (contextSaved) return <SuccessBanner message={contextSaved} />
-
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-      {destination === 'context' && (
-        <Field name="label" label="Label" help="A short name for this document, e.g. 'positioning doc'.">
-          <input
-            id="label"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            className={CONTROL}
-          />
-        </Field>
-      )}
-
-      <Field
-        name="text"
-        label="Paste the text"
-        help={fileChosen ? 'A file is selected below — this will be ignored.' : undefined}
-      >
-        <textarea
-          id="text"
-          rows={8}
-          value={text}
-          disabled={fileChosen}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Paste a transcript, notes, or a strategy doc…"
-          className={`${CONTROL} disabled:opacity-50`}
-        />
-      </Field>
-
-      <div className="flex flex-col gap-1">
-        <Field name="file" label="Or upload a PDF">
-          <input
-            id="file"
-            ref={fileInputRef}
-            type="file"
-            accept="application/pdf"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="text-sm"
-          />
-        </Field>
-        {fileChosen && (
-          <button type="button" onClick={clearFile} className="self-start text-xs underline">
-            Remove {file!.name} — use the pasted text instead
-          </button>
+    <div className="flex flex-col gap-5">
+      {/* Unlike the play branch's CandidateList handoff, a saved context
+          document doesn't replace the form — it confirms alongside it, so a
+          second upload doesn't need a reload. See handleSubmit above. */}
+      {destination === 'context' && contextSaved && <SuccessBanner message={contextSaved} />}
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        {destination === 'context' && (
+          <Field name="label" label="Label" help="A short name for this document, e.g. 'positioning doc'.">
+            <input
+              id="label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              className={CONTROL}
+            />
+          </Field>
         )}
-      </div>
 
-      {destination === 'play' && (
         <Field
-          name="notes"
-          label="Anything we should look for? (optional)"
-          help="Name the concepts or processes worth pulling out — an approach spread across a long conversation is the easiest thing to miss. This points at what matters; it can't add facts the document doesn't contain."
+          name="text"
+          label="Paste the text"
+          help={fileChosen ? 'A file is selected below — this will be ignored.' : undefined}
         >
           <textarea
-            id="notes"
-            rows={3}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="e.g. we spent most of this on how we run design-partner discovery"
-            className={CONTROL}
+            id="text"
+            rows={8}
+            value={text}
+            disabled={fileChosen}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Paste a transcript, notes, or a strategy doc…"
+            className={`${CONTROL} disabled:opacity-50`}
           />
         </Field>
-      )}
 
-      {candidates !== null && candidates.length === 0 && (
-        <p className="text-sm text-[var(--ink-muted)]">
-          Couldn&apos;t find a play in this — it may be too short, or not about something you ran.
-        </p>
-      )}
+        <div className="flex flex-col gap-1">
+          <Field name="file" label="Or upload a PDF">
+            <input
+              id="file"
+              ref={fileInputRef}
+              type="file"
+              accept="application/pdf"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              className="text-sm"
+            />
+          </Field>
+          {fileChosen && (
+            <button type="button" onClick={clearFile} className="self-start text-xs underline">
+              Remove {file!.name} — use the pasted text instead
+            </button>
+          )}
+        </div>
 
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        {destination === 'play' && (
+          <Field
+            name="notes"
+            label="Anything we should look for? (optional)"
+            help="Name the concepts or processes worth pulling out — an approach spread across a long conversation is the easiest thing to miss. This points at what matters; it can't add facts the document doesn't contain."
+          >
+            <textarea
+              id="notes"
+              rows={3}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="e.g. we spent most of this on how we run design-partner discovery"
+              className={CONTROL}
+            />
+          </Field>
+        )}
 
-      <button
-        type="submit"
-        disabled={pending || (!fileChosen && !text.trim())}
-        className="rounded p-3 font-medium text-white disabled:opacity-50"
-        style={{ background: 'var(--navy)' }}
-      >
-        {pending
-          ? destination === 'play' ? 'Reading…' : 'Saving…'
-          : destination === 'play' ? 'Find plays' : 'Save context'}
-      </button>
-    </form>
+        {candidates !== null && candidates.length === 0 && (
+          <p className="text-sm text-[var(--ink-muted)]">
+            Couldn&apos;t find a play in this — it may be too short, or not about something you ran.
+          </p>
+        )}
+
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+
+        <button
+          type="submit"
+          disabled={pending || (!fileChosen && !text.trim())}
+          className="rounded p-3 font-medium text-white disabled:opacity-50"
+          style={{ background: 'var(--navy)' }}
+        >
+          {pending
+            ? destination === 'play' ? 'Reading…' : 'Saving…'
+            : destination === 'play' ? 'Find plays' : 'Save context'}
+        </button>
+      </form>
+    </div>
   )
 }
