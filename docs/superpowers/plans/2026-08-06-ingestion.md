@@ -1098,7 +1098,14 @@ export function candidateToRow(
     candidate.assets_raw,
   ]
 
-  const needsReview = confidence.needsReview || hasPlaceholder(freeText)
+  // normalizeConfidence returns needsReview: false for an ABSENT confidence.
+  // That is right for the spreadsheet importer, where a blank cell is just a
+  // blank cell. It is wrong here: prompt rule 4 requires the model to always
+  // write a marker, so a confidence that came back empty means the model
+  // ignored the rule — and publishing on the strength of that would defeat the
+  // quarantine this whole design rests on. Treat missing as unreviewed.
+  const confidenceMissing = !candidate.confidence?.trim()
+  const needsReview = confidenceMissing || confidence.needsReview || hasPlaceholder(freeText)
 
   return preparePlaybook(
     {
@@ -1366,6 +1373,7 @@ not yours reads as not found so the endpoint does not confirm it exists."
 
       Expected: no output.
 - [ ] The budget numbers from Task 3 Step 12 were checked against a real transcript, and either confirmed or changed
+- [ ] **The cache breakpoint actually caches.** `claude-sonnet-5` will not cache a prefix below 1024 tokens, and below it the API silently reports `cache_creation_input_tokens: 0` — no error, just no caching, forever. The prefix here is `INGEST_SYSTEM` plus the catalog block and nothing else, measured at roughly 3,600 characters, which straddles the threshold. Upload the same document twice and read `usage.cache_read_input_tokens` on the second call. If it is zero, the breakpoint is decorative: either the catalog needs to carry more, or `cache_control` should come off rather than implying a saving that is not happening. Record the measured number either way.
 - [ ] Manual pass (Rayyan):
   - paste a real meeting transcript → candidates appear with sensible summaries → keep two → both land in "Needs your review"
   - open one → the form is prefilled → markers are visible in their fields → clear them and pick a confidence → it publishes and appears in the library
