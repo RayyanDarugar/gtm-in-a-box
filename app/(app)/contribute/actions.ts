@@ -642,5 +642,11 @@ export async function submitToolReview(
   // scope also reaches app/(app)/layout.tsx, which is what re-derives the
   // sidebar's per-category tool counts via getShellNav → getToolCategoryCounts.
   revalidatePath('/tools', 'layout')
+  // The page hosting this form is not under '/tools', so the revalidation
+  // above does not refresh it — without this, `myReviews` there stays stale
+  // until something else refreshes it, and an immediate second submission
+  // finds no pre-fill, emits no hidden review id, and is refused by the
+  // server guard in submitToolReview above.
+  revalidatePath('/contribute/tools')
   return result
 }

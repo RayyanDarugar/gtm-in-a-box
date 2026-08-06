@@ -5,19 +5,21 @@ import type { Candidate } from '@/lib/ingest/schema'
 import { CandidateList } from '@/components/CandidateList'
 import { CONTROL, Field, SuccessBanner } from '@/components/PlaybookForm'
 
-type Destination = 'play' | 'context'
+type IngestPanelProps =
+  | { destination: 'play'; titleBySlug: Record<string, string> }
+  | { destination: 'context' }
 
 /**
- * Turns a document into draft playbooks. A textarea and a file input feed
- * one of two endpoints depending on the destination the user picks — the
- * shortcut for someone arriving with a meeting transcript instead of typing
- * out the seventeen-input form below.
+ * Turns a document into draft playbooks, or files it as company context —
+ * whichever destination the page it's rendered on already answers. A
+ * textarea and a file input feed one of two endpoints depending on that
+ * destination.
  *
  * Writes nothing itself for the "play" path: a successful extraction only
  * hands its candidates to CandidateList, which owns the save.
  */
-export function IngestPanel({ titleBySlug }: { titleBySlug: Record<string, string> }) {
-  const [destination, setDestination] = useState<Destination>('play')
+export function IngestPanel(props: IngestPanelProps) {
+  const { destination } = props
   const [text, setText] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [label, setLabel] = useState('')
@@ -37,15 +39,6 @@ export function IngestPanel({ titleBySlug }: { titleBySlug: Record<string, strin
   // server's own condition (`file.size > 0`) so a real typed answer is never
   // silently dropped in favour of a file that has nothing in it.
   const fileChosen = file !== null && file.size > 0
-
-  function chooseDestination(next: Destination) {
-    setDestination(next)
-    // Clear outcomes of the previous destination's attempt — they no longer
-    // describe what this form is about to do.
-    setError(null)
-    setContextSaved(null)
-    setCandidates(null)
-  }
 
   function clearFile() {
     setFile(null)
@@ -106,36 +99,14 @@ export function IngestPanel({ titleBySlug }: { titleBySlug: Record<string, strin
     }
   }
 
-  if (candidates !== null && candidates.length > 0) {
-    return <CandidateList candidates={candidates} titleBySlug={titleBySlug} />
+  if (props.destination === 'play' && candidates !== null && candidates.length > 0) {
+    return <CandidateList candidates={candidates} titleBySlug={props.titleBySlug} />
   }
 
   if (contextSaved) return <SuccessBanner message={contextSaved} />
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-      <fieldset className="flex flex-col gap-2">
-        <legend className="font-semibold">What is this?</legend>
-        <label className="flex items-center gap-2">
-          <input
-            type="radio"
-            name="destination"
-            checked={destination === 'play'}
-            onChange={() => chooseDestination('play')}
-          />
-          <span>A play I ran</span>
-        </label>
-        <label className="flex items-center gap-2">
-          <input
-            type="radio"
-            name="destination"
-            checked={destination === 'context'}
-            onChange={() => chooseDestination('context')}
-          />
-          <span>Context about my company</span>
-        </label>
-      </fieldset>
-
       {destination === 'context' && (
         <Field name="label" label="Label" help="A short name for this document, e.g. 'positioning doc'.">
           <input

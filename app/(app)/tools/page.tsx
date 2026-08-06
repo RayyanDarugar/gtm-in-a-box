@@ -26,7 +26,7 @@ export default async function ToolsPage() {
             What the hive actually uses, reviewed by the people who ran it.
           </p>
         </div>
-        <Link href="/contribute#tools" className="text-sm underline">
+        <Link href="/contribute/tools" className="text-sm underline">
           Contribute a tool →
         </Link>
       </header>
@@ -40,7 +40,7 @@ export default async function ToolsPage() {
             {tools.length === 0 ? (
               <p className="text-sm text-[var(--ink-muted)]">
                 Nothing here yet.{' '}
-                <Link href="/contribute#tools" className="underline">
+                <Link href="/contribute/tools" className="underline">
                   Add the first one.
                 </Link>
               </p>
