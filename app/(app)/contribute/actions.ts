@@ -6,6 +6,12 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { deleteOrphanedPlaybook, resolveContributorId } from '@/lib/contribute/contributor'
 import { parsePlaybookForm, preparePlaybook } from '@/lib/contribute/playbook-form'
 import { parseCategoryForm, prepareProposal } from '@/lib/contribute/category-form'
+import {
+  NEW_TOOL_VALUE,
+  parseToolReviewForm,
+  prepareNewTool,
+  prepareToolReview,
+} from '@/lib/contribute/tool-form'
 import { hasPlaceholder, normalizeConfidence } from '@/lib/import/normalize'
 import { submittedValues, type FormValues } from '@/lib/form-values'
 import type { PlaybookStatus } from '@/lib/types'
@@ -431,4 +437,140 @@ export async function proposeCategory(
   } catch {
     return { error: 'Something went wrong sending your proposal. Try again.', values }
   }
+}
+
+/**
+ * Submits a review for a GTM tool, creating the tool first if the submitter
+ * picked "add a tool that isn't listed" (`NEW_TOOL_VALUE`). Two people
+ * separately adding the same tool are reconciled by `normalized_name`
+ * (`unique not null` on `tools`) — the second reviewer attaches to the
+ * first's row instead of creating a near-duplicate.
+ *
+ * `tool_reviews` carries `unique (tool_id, created_by)` — one review per
+ * person per tool. A second submission for the same tool is treated as a
+ * revision, not an error: it upserts on that same conflict target instead of
+ * letting the resulting Postgres unique violation (23505) reach the founder
+ * as raw or generic failure text. `contribute_tool_review_update` exists for
+ * exactly this per its own comment in 2026-08-05-tool-reviews.sql, and the
+ * same shape is already used for the bookmark toggle in
+ * app/(app)/saved/actions.ts.
+ */
+export async function submitToolReview(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const values = submittedValues(formData)
+
+  const parsed = parseToolReviewForm(formData)
+  if (!parsed.ok) {
+    return { error: 'Some fields need attention.', fieldErrors: parsed.errors, values }
+  }
+
+  let result: ActionState
+  try {
+    const supabase = await createServerClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { error: 'Your session expired. Sign in and try again.', values }
+
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('full_name, email')
+      .eq('id', user.id)
+      .maybeSingle()
+    if (!profile) return { error: 'Your session expired. Sign in and try again.', values }
+
+    // Sign-up stores '' rather than null when the optional name field is
+    // skipped, so fall back to email whenever the trimmed name is empty.
+    const trimmedName = (profile.full_name as string | null)?.trim()
+    const displayName = trimmedName && trimmedName.length > 0 ? trimmedName : (profile.email as string)
+    const contributorId = await resolveContributorId(
+      supabase,
+      user.id,
+      displayName,
+      profile.email as string,
+    )
+
+    let toolId: string
+    let createdToolThisRequest = false
+
+    if (parsed.value.tool_id === NEW_TOOL_VALUE) {
+      const newTool = prepareNewTool(parsed.value, user.id)
+
+      // Someone can type a name that's already in the directory instead of
+      // finding it in the picker — attach the review to that existing
+      // profile rather than creating a near-duplicate tool.
+      const { data: existingTool } = await supabase
+        .from('tools')
+        .select('id')
+        .eq('normalized_name', newTool.normalized_name)
+        .maybeSingle()
+
+      if (existingTool) {
+        toolId = existingTool.id as string
+      } else {
+        const { data: inserted, error: insertErr } = await supabase
+          .from('tools')
+          .insert(newTool)
+          .select('id')
+          .single()
+        if (insertErr || !inserted) {
+          console.error('submitToolReview: tool insert failed', { error: insertErr })
+          return { error: 'Could not save that tool. Try again.', values }
+        }
+        toolId = inserted.id as string
+        createdToolThisRequest = true
+      }
+    } else {
+      const { data: existingTool } = await supabase
+        .from('tools')
+        .select('id')
+        .eq('id', parsed.value.tool_id)
+        .maybeSingle()
+      if (!existingTool) return { error: 'That tool is no longer available. Pick another.', values }
+      toolId = existingTool.id as string
+    }
+
+    const review = prepareToolReview(parsed.value, toolId, contributorId, user.id)
+    const { error: reviewErr } = await supabase
+      .from('tool_reviews')
+      .upsert(review, { onConflict: 'tool_id,created_by' })
+    if (reviewErr) {
+      console.error('submitToolReview: review upsert failed', {
+        toolId,
+        createdToolThisRequest,
+        error: reviewErr,
+      })
+      // Roll back the tool only if this request is the one that created it —
+      // an existing tool with a failed review attempt must not be deleted.
+      if (createdToolThisRequest) {
+        // Verified rather than merely awaited: under RLS a DELETE matching
+        // no row the caller may delete returns success with zero rows
+        // affected, not an error — see deleteOrphanedPlaybook above.
+        const { data: removed } = await supabase
+          .from('tools')
+          .delete()
+          .eq('id', toolId)
+          .select('id')
+        if (removed?.length === 1) {
+          return {
+            error: 'Something went wrong saving your review. Nothing was saved — try again.',
+            values,
+          }
+        }
+        console.error('submitToolReview: rollback did not remove the orphaned tool', { toolId })
+      }
+      return { error: 'Could not save your review. Try again.', values }
+    }
+
+    // No `values` on the success path — see `submittedValues`.
+    result = { ok: 'Thanks — your review is live in the tool directory.' }
+  } catch {
+    return { error: 'Something went wrong saving your review. Try again.', values }
+  }
+
+  // 'layout' walks back up through app/(app)/layout.tsx, where the sidebar's
+  // tool-category counts are computed — see toggleSavedPlaybook for the same
+  // trick.
+  revalidatePath('/tools', 'layout')
+  return result
 }
