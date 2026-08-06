@@ -372,6 +372,6 @@ ingest panel rather than replacing either."
 
 Three files from the team-collab contribution were held back because they depended on this feature. Once this lands they can be revisited — but they are **not** part of this plan, because our `/contribute` has changed enough since that they need their own look:
 
-- `components/ContributeTypeSwitcher.tsx` — a client-side playbook/tool switcher for `/contribute`. Our page now carries the ingest panel, the draft list, the playbook form, the category proposal form, and the tools section. Whether a switcher is still the right shape, or whether the page simply has five sections, is a design question rather than a port.
+- ~~`components/ContributeTypeSwitcher.tsx` — a client-side playbook/tool switcher for `/contribute`.~~ Superseded by `2026-08-06-contribute-tabs`: `/contribute` split into routed tabs (`/contribute`, `/contribute/context`, `/contribute/tools`), so there is no client-side switcher left to port.
 - team-collab's `components/Sidebar.tsx` — its only unported change was defaulting the GTM Tools group to collapsed. That group exists after this plan, so the change becomes portable.
 - team-collab's `app/(app)/contribute/page.tsx` — superseded. Do not port it; take the switcher decision above instead.
