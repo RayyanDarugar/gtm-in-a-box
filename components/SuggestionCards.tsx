@@ -8,6 +8,12 @@ type Suggestion = { jtbd_slug: string; reason: string }
 export function SuggestionCards({ titleBySlug }: { titleBySlug: Record<string, string> }) {
   const [items, setItems] = useState<Suggestion[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Flips true the moment the user asks for a regenerate. It gates whether
+  // an empty result hides the section (initial load — nothing to show yet,
+  // so don't clutter the page) or keeps it mounted with an explanation
+  // (regenerate — the user asked, and a vanishing section under their
+  // cursor with no message and no retry path is worse than an empty state).
+  const [hasRegenerated, setHasRegenerated] = useState(false)
   const started = useRef(false)
 
   // Mirrors BriefPanel: a ref guard rather than a state flag, so a double
@@ -17,7 +23,10 @@ export function SuggestionCards({ titleBySlug }: { titleBySlug: Record<string, s
   async function load(regenerate = false) {
     if (inFlight.current) return
     inFlight.current = true
-    if (regenerate) setItems(null)
+    if (regenerate) {
+      setItems(null)
+      setHasRegenerated(true)
+    }
     setError(null)
     try {
       const res = await fetch(`/api/suggestions${regenerate ? '?regenerate=1' : ''}`)
@@ -38,13 +47,17 @@ export function SuggestionCards({ titleBySlug }: { titleBySlug: Record<string, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // An empty result after a completed load (and no error) means nothing
-  // matched; render nothing rather than an empty section. `null` means
-  // still working, and an error always takes precedence over that check —
-  // `load` never leaves `items` as a populated-but-empty array alongside an
-  // error, but the check is written to make that precedence explicit rather
-  // than incidental.
-  if (!error && items !== null && items.length === 0) return null
+  // An empty result on the very first load (and no error) means nothing
+  // matched before the user ever asked for anything; render nothing rather
+  // than an empty section, same as before Regenerate existed. Once the user
+  // has explicitly regenerated, though, an empty result is a real answer to
+  // their action, so the section (and its button) stays mounted — see the
+  // items.length === 0 branch below. `null` means still working, and an
+  // error always takes precedence over that check — `load` never leaves
+  // `items` as a populated-but-empty array alongside an error, but the
+  // check is written to make that precedence explicit rather than
+  // incidental.
+  if (!hasRegenerated && !error && items !== null && items.length === 0) return null
 
   // While the very first load is in flight there's nothing to show yet and
   // no failed attempt to retry, so the button is disabled and reads
@@ -72,6 +85,10 @@ export function SuggestionCards({ titleBySlug }: { titleBySlug: Record<string, s
         <p className="text-sm text-red-600">{error}</p>
       ) : items === null ? (
         <p className="text-sm text-[var(--ink-muted)]">Working out where to start…</p>
+      ) : items.length === 0 ? (
+        <p className="text-sm text-[var(--ink-muted)]">
+          Nothing new to suggest right now. Try regenerating again shortly.
+        </p>
       ) : (
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {items.map((s) => (
