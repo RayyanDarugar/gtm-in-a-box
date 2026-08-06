@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { normalizeName } from '@/lib/import/normalize'
+import { needsEmailBackfill } from '@/lib/contribute/contributor'
 import { parsePlaybookForm, preparePlaybook } from '@/lib/contribute/playbook-form'
 import { parseCategoryForm, prepareProposal } from '@/lib/contribute/category-form'
 import { submittedValues, type FormValues } from '@/lib/form-values'
@@ -32,13 +33,27 @@ async function resolveContributorId(
   supabase: Awaited<ReturnType<typeof createServerClient>>,
   userId: string,
   displayName: string,
+  email: string | null,
 ): Promise<string | null> {
   const { data: existing } = await supabase
     .from('contributors')
-    .select('id')
+    .select('id, email')
     .eq('profile_id', userId)
     .maybeSingle()
-  if (existing) return existing.id as string
+  if (existing) {
+    // Best-effort: a contributor row that predates email being recorded gets
+    // it filled in on its owner's next contribution. A failure here must not
+    // fail the contribution itself — the playbook is what the founder came to
+    // submit, and an unreachable contributor is the status quo, not a regression.
+    const trimmedEmail = email?.trim()
+    if (trimmedEmail && needsEmailBackfill({ email: (existing.email as string | null) ?? null }, trimmedEmail)) {
+      await supabase
+        .from('contributors')
+        .update({ email: trimmedEmail })
+        .eq('id', existing.id as string)
+    }
+    return existing.id as string
+  }
 
   const normalized = normalizeName(displayName)
   if (!normalized) return null
@@ -59,6 +74,7 @@ async function resolveContributorId(
       name: displayName.trim(),
       normalized_name: `${normalized}#${userId}`,
       profile_id: userId,
+      email: email?.trim() || null,
     })
     .select('id')
     .single()
@@ -149,7 +165,7 @@ export async function submitPlaybook(
     // not merely when it is null — or the contribution renders as "Unknown".
     const trimmedName = (profile.full_name as string | null)?.trim()
     const displayName = trimmedName && trimmedName.length > 0 ? trimmedName : (profile.email as string)
-    const contributorId = await resolveContributorId(supabase, user.id, displayName)
+    const contributorId = await resolveContributorId(supabase, user.id, displayName, user.email ?? null)
 
     // The category must exist AND be published — a proposal is not a valid home.
     const { data: jtbd } = await supabase

@@ -360,3 +360,7 @@ create policy contribute_assets on assets for insert to authenticated
 
 create policy contribute_contributor on contributors for insert to authenticated
   with check (profile_id = auth.uid());
+
+create policy own_contributor_update on contributors for update to authenticated
+  using (profile_id = auth.uid())
+  with check (profile_id = auth.uid());
