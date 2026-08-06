@@ -55,12 +55,18 @@ create policy contribute_tool on tools for insert to authenticated
 -- unconditional version of this policy would let a tool's creator delete it,
 -- and every review anyone else had attached to it, at any time after the
 -- fact, not just during the failed submission this was written to unwind.
+-- `is distinct from`, not `<>`: created_by goes null if a reviewer's profile
+-- is later deleted, and `<> auth.uid()` evaluates to null (not true) against
+-- a null created_by, which would let that now-de-authored review go
+-- unnoticed by the check and the delete through. `is distinct from` treats
+-- null as an ordinary unequal value, so a de-authored review still counts
+-- as someone else's and still blocks the delete.
 create policy contribute_tool_delete on tools for delete to authenticated
   using (
     created_by = auth.uid()
     and not exists (
       select 1 from tool_reviews r
-      where r.tool_id = tools.id and r.created_by <> auth.uid()
+      where r.tool_id = tools.id and r.created_by is distinct from auth.uid()
     )
   );
 
