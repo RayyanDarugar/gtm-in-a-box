@@ -483,11 +483,18 @@ export async function submitToolReview(
     // skipped, so fall back to email whenever the trimmed name is empty.
     const trimmedName = (profile.full_name as string | null)?.trim()
     const displayName = trimmedName && trimmedName.length > 0 ? trimmedName : (profile.email as string)
+    // `user.email`, not `profile.email`: `profiles.email` is written once at
+    // sign-up (app/(auth)/actions.ts) and nothing ever updates it, while
+    // `user.email` is the live auth address. This feeds needsEmailBackfill,
+    // which never overwrites an email once contributors.email is set — the
+    // Hive directory's "reach out to them" link — so the stale column would
+    // permanently publish an address someone changed away from. Matches
+    // submitPlaybook and app/api/ingest/save/route.ts.
     const contributorId = await resolveContributorId(
       supabase,
       user.id,
       displayName,
-      profile.email as string,
+      user.email ?? null,
     )
 
     let toolId: string
@@ -531,6 +538,15 @@ export async function submitToolReview(
     }
 
     const review = prepareToolReview(parsed.value, toolId, contributorId, user.id)
+    // This upsert replaces every column of an existing review, including the
+    // prose fields — it is not a partial patch. That is only safe because
+    // ToolReviewForm (components/ToolReviewForm.tsx, Task 4) pre-fills the
+    // form with the caller's existing review before it can be resubmitted,
+    // so what lands here is a full revision of what was already on screen,
+    // not a fresh form's blanks overwriting fields the founder never saw.
+    // If that form ever stops pre-filling, a rating-only edit here would
+    // silently null out use_case/good_for/bad_for/tips_and_tricks while
+    // still reporting success.
     const { error: reviewErr } = await supabase
       .from('tool_reviews')
       .upsert(review, { onConflict: 'tool_id,created_by' })
@@ -546,7 +562,7 @@ export async function submitToolReview(
         // Verified rather than merely awaited: under RLS a DELETE matching
         // no row the caller may delete returns success with zero rows
         // affected, not an error — see deleteOrphanedPlaybook above.
-        const { data: removed } = await supabase
+        const { data: removed, error: rollbackErr } = await supabase
           .from('tools')
           .delete()
           .eq('id', toolId)
@@ -557,7 +573,14 @@ export async function submitToolReview(
             values,
           }
         }
-        console.error('submitToolReview: rollback did not remove the orphaned tool', { toolId })
+        // `removed` came back empty either because RLS matched no row (a
+        // genuinely absent row and a policy rejection look identical there)
+        // or because the delete itself errored — capture rollbackErr too, or
+        // the two are indistinguishable from this log line alone.
+        console.error('submitToolReview: rollback did not remove the orphaned tool', {
+          toolId,
+          error: rollbackErr,
+        })
       }
       return { error: 'Could not save your review. Try again.', values }
     }
@@ -568,9 +591,10 @@ export async function submitToolReview(
     return { error: 'Something went wrong saving your review. Try again.', values }
   }
 
-  // 'layout' walks back up through app/(app)/layout.tsx, where the sidebar's
-  // tool-category counts are computed — see toggleSavedPlaybook for the same
-  // trick.
+  // 'layout' revalidates '/tools' and everything nested under it, the same
+  // trick toggleSavedPlaybook uses for '/saved'. Unlike that one, this route
+  // does not exist in this tree yet (Task 5) — nothing here currently reads
+  // this revalidation, but the call is forward-looking for when it does.
   revalidatePath('/tools', 'layout')
   return result
 }
