@@ -8,6 +8,25 @@ import { extractText as unpdfExtractText, getDocumentProxy } from 'unpdf'
  */
 export const MAX_INPUT_CHARS = 120_000
 
+/**
+ * Ceiling on the sum of `length(extracted_text)` across one org's
+ * `org_context_docs` rows, existing plus incoming. This is not about any one
+ * upload — MAX_INPUT_CHARS already bounds that — it is about the org's
+ * running total, because every doc that lands here gets re-interpolated,
+ * uncached, into every brief, chat turn, and suggestions refresh for that org
+ * from then on (see lib/prompts/brief.ts and the matching chat/suggestions
+ * shape: contextDocs sits after the prompt-cache breakpoint). There is no
+ * delete UI yet, so this total only grows.
+ *
+ * 300,000 is 2.5x a single upload's cap: comfortable room for several real
+ * documents — a couple of near-max strategy docs, or half a dozen ordinary
+ * meeting transcripts at the ~40,000–55,000 characters a forty-minute one
+ * tends to run — while keeping the permanent per-request resend (roughly
+ * 75,000 tokens at the ceiling, at the usual ~4 characters/token) bounded
+ * rather than unbounded.
+ */
+export const MAX_ORG_CONTEXT_CHARS = 300_000
+
 export type ExtractResult =
   | { ok: true; text: string }
   | { ok: false; reason: 'empty' | 'no-text-layer' | 'too-long'; detail: string }
