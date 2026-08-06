@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   NEW_TOOL_VALUE,
+  mayUpsertToolReview,
   parseToolReviewForm,
   prepareNewTool,
   prepareToolReview,
@@ -143,5 +144,27 @@ describe('prepareToolReview', () => {
     const parsed = parseToolReviewForm(fd(EXISTING))
     if (!parsed.ok) throw new Error('fixture failed to parse')
     expect(prepareToolReview(parsed.value, 'tool-1', null, 'user-123').contributor_id).toBeNull()
+  })
+})
+
+describe('mayUpsertToolReview', () => {
+  it('allows a fresh review with no existing row', () => {
+    expect(mayUpsertToolReview(null, '')).toBe(true)
+  })
+
+  it('allows a fresh review even if a stray id was submitted', () => {
+    expect(mayUpsertToolReview(null, 'review-9')).toBe(true)
+  })
+
+  it('allows an edit whose hidden id matches the existing review', () => {
+    expect(mayUpsertToolReview('review-1', 'review-1')).toBe(true)
+  })
+
+  it('refuses when no id was submitted but a review already exists', () => {
+    expect(mayUpsertToolReview('review-1', '')).toBe(false)
+  })
+
+  it('refuses when the submitted id points at a different review', () => {
+    expect(mayUpsertToolReview('review-1', 'review-2')).toBe(false)
   })
 })

@@ -8,6 +8,7 @@ import { parsePlaybookForm, preparePlaybook } from '@/lib/contribute/playbook-fo
 import { parseCategoryForm, prepareProposal } from '@/lib/contribute/category-form'
 import {
   NEW_TOOL_VALUE,
+  mayUpsertToolReview,
   parseToolReviewForm,
   prepareNewTool,
   prepareToolReview,
@@ -498,6 +499,7 @@ export async function submitToolReview(
     )
 
     let toolId: string
+    let toolName: string
     let createdToolThisRequest = false
 
     if (parsed.value.tool_id === NEW_TOOL_VALUE) {
@@ -508,12 +510,13 @@ export async function submitToolReview(
       // profile rather than creating a near-duplicate tool.
       const { data: existingTool } = await supabase
         .from('tools')
-        .select('id')
+        .select('id, name')
         .eq('normalized_name', newTool.normalized_name)
         .maybeSingle()
 
       if (existingTool) {
         toolId = existingTool.id as string
+        toolName = existingTool.name as string
       } else {
         const { data: inserted, error: insertErr } = await supabase
           .from('tools')
@@ -525,33 +528,51 @@ export async function submitToolReview(
           return { error: 'Could not save that tool. Try again.', values }
         }
         toolId = inserted.id as string
+        toolName = newTool.name
         createdToolThisRequest = true
       }
     } else {
       const { data: existingTool } = await supabase
         .from('tools')
-        .select('id')
+        .select('id, name')
         .eq('id', parsed.value.tool_id)
         .maybeSingle()
       if (!existingTool) return { error: 'That tool is no longer available. Pick another.', values }
       toolId = existingTool.id as string
+      toolName = existingTool.name as string
+    }
+
+    // The upsert below replaces every column of an existing review,
+    // including the prose fields — it must never run against a row the
+    // founder never saw. `ToolReviewForm` proves it saw one by echoing that
+    // review's id back as a hidden `review_id` field, emitted only when it
+    // actually pre-filled from it (see the comment above `prefill` there).
+    // Look the review up here rather than trust the client's `myReviews[]`
+    // pre-fill decision — this is what closes the three routes that can
+    // reach this action with a blank form despite a review already
+    // existing: a typed tool name that normalizes onto one that already has
+    // a review, a page whose pre-fill query failed and silently degraded to
+    // "no reviews", and a tab left open since before the review existed.
+    const { data: existingReviewRow } = await supabase
+      .from('tool_reviews')
+      .select('id')
+      .eq('tool_id', toolId)
+      .eq('created_by', user.id)
+      .maybeSingle()
+    const submittedReviewId = String(formData.get('review_id') ?? '').trim()
+    if (!mayUpsertToolReview((existingReviewRow?.id as string | undefined) ?? null, submittedReviewId)) {
+      return {
+        error: `You already reviewed ${toolName}. Pick it from the list above to edit your review.`,
+        values,
+      }
     }
 
     const review = prepareToolReview(parsed.value, toolId, contributorId, user.id)
-    // This upsert replaces every column of an existing review, including the
-    // prose fields — it is not a partial patch. That is only safe because
-    // ToolReviewForm (components/ToolReviewForm.tsx, Task 4) pre-fills the
-    // form from the caller's reviews as of page load, so what lands here is
-    // ordinarily a full revision of what was already on screen, not a fresh
-    // form's blanks overwriting fields the founder never saw. That snapshot
-    // can go stale — a tab left open from before the review existed still
-    // renders blank with no edit banner, and submitting from it nulls the
-    // prose exactly as described above. The window is narrow and inherent
-    // to pre-filling from a server-rendered snapshot; it was accepted rather
-    // than engineered away. If the form ever stops pre-filling altogether, a
-    // rating-only edit here would silently null out
-    // use_case/good_for/bad_for/tips_and_tricks while still reporting
-    // success.
+    // Safe to overwrite every column: the check just above already
+    // guarantees this is either a fresh review (no existing row for this
+    // tool_id/created_by) or a confirmed edit of the exact row it is about
+    // to replace, never a blank form landing on someone else's — or the
+    // caller's own unseen — prose.
     const { error: reviewErr } = await supabase
       .from('tool_reviews')
       .upsert(review, { onConflict: 'tool_id,created_by' })

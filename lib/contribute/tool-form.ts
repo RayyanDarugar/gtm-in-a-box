@@ -131,3 +131,24 @@ export function prepareToolReview(
     tips_and_tricks: input.tips_and_tricks,
   }
 }
+
+/**
+ * Whether a submission is allowed to reach the `tool_reviews` upsert.
+ *
+ * The upsert replaces every column, so it is only safe when the submitter
+ * demonstrably saw the review it is about to overwrite. `ToolReviewForm`
+ * proves that by echoing the existing review's id back in a hidden field —
+ * emitted only when the form actually pre-filled from that review — so a
+ * blank form (never pre-filled, or pre-filled from a stale/failed query)
+ * carries no id, or the wrong one, and is refused here rather than trusted.
+ *
+ * `existingReviewId` is `null` when the caller has no review for the
+ * resolved tool yet — nothing to overwrite, so any submission (including no
+ * hidden field at all) is a fresh review and always proceeds.
+ */
+export function mayUpsertToolReview(
+  existingReviewId: string | null,
+  submittedReviewId: string,
+): boolean {
+  return existingReviewId === null || existingReviewId === submittedReviewId
+}

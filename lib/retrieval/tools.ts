@@ -144,6 +144,7 @@ export async function getToolOptions(db: SupabaseClient): Promise<ToolOption[]> 
 }
 
 export type MyToolReview = {
+  id: string
   rating: number
   use_case: string | null
   good_for: string | null
@@ -153,17 +154,20 @@ export type MyToolReview = {
 
 /** The signed-in user's own tool reviews, keyed by `tool_id` — what
  *  ToolReviewForm (Task 4) needs to tell whether selecting a tool is a
- *  fresh review or an edit, and what to pre-fill if it's the latter.
- *  Scoped to `created_by = userId`: fetching every review and filtering in
- *  the browser would ship other people's review text to the client for no
- *  reason. */
+ *  fresh review or an edit, and what to pre-fill if it's the latter. `id` is
+ *  carried through so the form can echo it back as a hidden field —
+ *  submitToolReview uses it to confirm a submission that would overwrite an
+ *  existing review actually saw that review first (see the check above the
+ *  upsert in app/(app)/contribute/actions.ts). Scoped to `created_by =
+ *  userId`: fetching every review and filtering in the browser would ship
+ *  other people's review text to the client for no reason. */
 export async function getMyToolReviews(
   db: SupabaseClient,
   userId: string,
 ): Promise<Record<string, MyToolReview | undefined>> {
   const { data, error } = await db
     .from('tool_reviews')
-    .select('tool_id, rating, use_case, good_for, bad_for, tips_and_tricks')
+    .select('id, tool_id, rating, use_case, good_for, bad_for, tips_and_tricks')
     .eq('created_by', userId)
   if (error) throw new Error(`getMyToolReviews: ${error.message}`)
 
@@ -171,6 +175,7 @@ export async function getMyToolReviews(
     (data ?? []).map((row) => [
       row.tool_id as string,
       {
+        id: row.id as string,
         rating: Number(row.rating),
         use_case: row.use_case as string | null,
         good_for: row.good_for as string | null,

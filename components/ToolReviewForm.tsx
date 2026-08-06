@@ -25,9 +25,16 @@ export function ToolReviewForm({
   // submitToolReview upserts on (tool_id, created_by), replacing every
   // column — so a founder editing their March review of Notion must see
   // what they wrote then, or changing only the rating silently nulls out
-  // good_for/bad_for/tips_and_tricks (see the upsert comment in
-  // app/(app)/contribute/actions.ts). `prefill` is that existing review,
+  // good_for/bad_for/tips_and_tricks. `prefill` is that existing review,
   // shaped like the `FormValues` a failed submission echoes back.
+  //
+  // `existingReview.id` is also emitted below as a hidden `review_id`
+  // field, and only when this pre-fill actually happens — that hidden field
+  // is what lets the server tell a genuine edit (this form, pre-filled from
+  // this exact review) apart from a blank form that merely landed on a
+  // tool_id that happens to already have a review (typed name resolving
+  // onto an existing tool; a stale page whose pre-fill query failed). See
+  // the check above the upsert in app/(app)/contribute/actions.ts.
   const prefill: FormValues | undefined = existingReview
     ? {
         rating: String(existingReview.rating),
@@ -61,6 +68,8 @@ export function ToolReviewForm({
 
   return (
     <form action={action} className="flex flex-col gap-5">
+      {existingReview && <input type="hidden" name="review_id" value={existingReview.id} />}
+
       <Field name="tool_id" label="Which tool?" error={fe.tool_id}>
         <select
           id="tool_id"
