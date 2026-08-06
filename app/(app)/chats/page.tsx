@@ -27,7 +27,7 @@ export default async function ChatsPage({
         <div>
           <h1 className="text-5xl font-semibold">Chats</h1>
           <p className="mt-3 text-[var(--ink-muted)]">
-            Every question you have asked the hive, and what it answered.
+            Every question the company has asked the hive, and what it answered.
           </p>
         </div>
         <Link href="/chats/new" className="text-sm underline">New chat →</Link>

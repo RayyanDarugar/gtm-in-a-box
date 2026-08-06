@@ -34,7 +34,7 @@ export default async function ProjectsPage({
         <div>
           <h1 className="text-5xl font-semibold">Projects</h1>
           <p className="mt-3 text-[var(--ink-muted)]">
-            What you are working on, and what the hive suggests you do next.
+            What the company is working on, and what the hive suggests to do next.
           </p>
         </div>
         <Link href="/projects/new" className="text-sm underline">New project →</Link>

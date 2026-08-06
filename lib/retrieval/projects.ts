@@ -37,7 +37,9 @@ function mapTask(row: Record<string, unknown>): ProjectTaskView {
   }
 }
 
-/** All projects for this org, active first. RLS scopes them. Throws. */
+/** All projects for this org, active first. RLS scopes them to the org;
+ *  passing `createdBy` narrows further to one founder's own projects, for
+ *  the personal/company view toggle. Throws. */
 export async function getProjects(
   db: SupabaseClient,
   opts: { createdBy?: string } = {},
