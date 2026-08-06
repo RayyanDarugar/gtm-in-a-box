@@ -220,32 +220,60 @@ rolled back."
 - Consumes: `submitToolReview` (Task 3); `TOOL_CATEGORY_OPTIONS`, `RATING_OPTIONS`, `formatRatingLabel` (Task 1); `ToolWithReviews` (Task 1).
 - Produces: no new exports beyond the three components.
 
-All three are new to our tree and land verbatim. **No tests in this task** — `.test.tsx` does not run here and these are thin display components, verified by hand.
+`StarRating` and `ToolCard` are new to our tree and land verbatim. **`ToolReviewForm` does not** — see Step 3. **No component tests in this task** — `.test.tsx` does not run here.
 
-- [ ] **Step 1: Copy the three components verbatim**
+**Why `ToolReviewForm` is no longer a verbatim copy.** Task 1 added `unique (tool_id, created_by)`, so one person has one review per tool, and Task 3 handles a second submission by upserting — updating the review that already exists. Thomas wrote this form before that constraint existed, so it always submits a blank form.
 
-From `.../gtm-tools-changes/components/`: `StarRating.tsx`, `ToolCard.tsx`, `ToolReviewForm.tsx`.
+That combination loses data. An upsert writes every column in its payload, and a field left blank parses to `null`, so a founder who reviewed Notion in March with detailed notes, then in August changes only the rating, has their earlier `good_for`, `bad_for` and `tips_and_tricks` silently set to `null` — and is told the review is live.
 
-Read each before copying and confirm every import resolves. `ToolReviewForm` imports the server action from Task 3 and the option lists from Task 1; `ToolCard` renders `StarRating` and a `mailto:` link to the reviewer's email. If any import does not resolve, stop and report.
+The fix is the form, not the action: if the submit is an edit, the form must be showing what is being edited. Rayyan ruled for pre-fill over refusing the second submission, because a review gets more useful after longer use of a tool, and that is exactly when someone revises one.
 
-- [ ] **Step 2: Check they match the house style**
+- [ ] **Step 1: Copy the two display components verbatim**
 
-Read `components/PlaybookForm.tsx` and confirm these three use the same conventions — the CSS-variable palette (`var(--surface)`, `var(--ink-muted)`, `var(--border)`), the mono display font, `useActionState` for the form. They were written against this codebase so they should. Note any divergence in your report rather than silently reformatting.
+From `.../gtm-tools-changes/components/`: `StarRating.tsx` and `ToolCard.tsx`.
 
-- [ ] **Step 3: Typecheck and build**
+Read each before copying and confirm every import resolves. `ToolCard` renders `StarRating` and a `mailto:` link to the reviewer's email. If any import does not resolve, stop and report.
+
+- [ ] **Step 2: Add a query for the caller's own reviews**
+
+In `lib/retrieval/tools.ts`, add a function returning the signed-in user's existing reviews keyed by `tool_id` — the shape the form needs to decide whether a given tool is an edit.
+
+Follow the file's existing split: the query is a thin async wrapper, and any shaping worth testing goes in a pure helper beside `groupToolCategoryCounts` and `buildToolDirectory`, with a test in `lib/retrieval/__tests__/tools.test.ts`. If the shaping is a one-line `Object.fromEntries`, that is not worth a helper or a test — say so in your report rather than manufacturing one.
+
+Scope it to the caller: `created_by = <their id>`. Do not fetch everyone's reviews and filter client-side — that ships other people's review text to the browser for no reason.
+
+- [ ] **Step 3: Port `ToolReviewForm` with pre-fill**
+
+Start from `.../gtm-tools-changes/components/ToolReviewForm.tsx` — its structure, its field set, and its submit path through `submitToolReview` are all correct and should survive. Add to it:
+
+- a prop carrying the caller's existing reviews keyed by tool id
+- when the selected tool is one they have already reviewed, the rating and the four text fields default to what they wrote
+- a visible statement that they are editing rather than adding, naming the tool. A founder must never submit an edit believing they are adding a second opinion
+- when they select a tool they have not reviewed, the fields return to blank
+
+The precedence rule already used elsewhere in this codebase applies: an echoed failed submission wins over the stored row, so a validation error does not discard what they just typed. `components/CompanySettingsForm.tsx` shows the pattern — read it and match it.
+
+Keep the existing "+ Add a tool that isn't listed" branch working unchanged; a brand-new tool has no existing review by definition.
+
+- [ ] **Step 4: Check they match the house style**
+
+Read `components/PlaybookForm.tsx` and confirm these use the same conventions — the CSS-variable palette (`var(--surface)`, `var(--ink-muted)`, `var(--border)`), the mono display font, `useActionState` for the form. They were written against this codebase so they should. Note any divergence in your report rather than silently reformatting.
+
+- [ ] **Step 5: Typecheck and build**
 
 Run: `npx tsc --noEmit && npm run build`
 Expected: no errors.
 
-- [ ] **Step 4: Run the full suite**
+- [ ] **Step 6: Run the full suite**
 
 Run: `npm test`
-Expected: PASS, unchanged.
+Expected: PASS. Unchanged unless Step 2 added a helper test — report the actual number.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
-git add components/StarRating.tsx components/ToolCard.tsx components/ToolReviewForm.tsx
+git add components/StarRating.tsx components/ToolCard.tsx components/ToolReviewForm.tsx \
+  lib/retrieval/tools.ts lib/retrieval/__tests__/tools.test.ts
 git commit -m "feat: star rating, tool card, and the tool review form
 
 StarRating is a CSS-clipped overlay rather than five glyphs, so it renders a
