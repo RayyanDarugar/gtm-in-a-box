@@ -149,7 +149,7 @@ export type MyToolReview = {
 export async function getMyToolReviews(
   db: SupabaseClient,
   userId: string,
-): Promise<Record<string, MyToolReview>> {
+): Promise<Record<string, MyToolReview | undefined>> {
   const { data, error } = await db
     .from('tool_reviews')
     .select('tool_id, rating, use_case, good_for, bad_for, tips_and_tricks')

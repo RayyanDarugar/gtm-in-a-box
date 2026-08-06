@@ -84,6 +84,7 @@ export function ToolReviewForm({
 
       {!isNewTool && existingReview && selectedTool && (
         <p
+          role="status"
           className="rounded border p-3 text-sm"
           style={{ borderColor: 'var(--border)', background: 'var(--surface-muted)' }}
         >

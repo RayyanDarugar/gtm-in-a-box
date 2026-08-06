@@ -541,12 +541,17 @@ export async function submitToolReview(
     // This upsert replaces every column of an existing review, including the
     // prose fields — it is not a partial patch. That is only safe because
     // ToolReviewForm (components/ToolReviewForm.tsx, Task 4) pre-fills the
-    // form with the caller's existing review before it can be resubmitted,
-    // so what lands here is a full revision of what was already on screen,
-    // not a fresh form's blanks overwriting fields the founder never saw.
-    // If that form ever stops pre-filling, a rating-only edit here would
-    // silently null out use_case/good_for/bad_for/tips_and_tricks while
-    // still reporting success.
+    // form from the caller's reviews as of page load, so what lands here is
+    // ordinarily a full revision of what was already on screen, not a fresh
+    // form's blanks overwriting fields the founder never saw. That snapshot
+    // can go stale — a tab left open from before the review existed still
+    // renders blank with no edit banner, and submitting from it nulls the
+    // prose exactly as described above. The window is narrow and inherent
+    // to pre-filling from a server-rendered snapshot; it was accepted rather
+    // than engineered away. If the form ever stops pre-filling altogether, a
+    // rating-only edit here would silently null out
+    // use_case/good_for/bad_for/tips_and_tricks while still reporting
+    // success.
     const { error: reviewErr } = await supabase
       .from('tool_reviews')
       .upsert(review, { onConflict: 'tool_id,created_by' })
