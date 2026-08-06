@@ -553,16 +553,35 @@ export async function submitToolReview(
     // existing: a typed tool name that normalizes onto one that already has
     // a review, a page whose pre-fill query failed and silently degraded to
     // "no reviews", and a tab left open since before the review existed.
-    const { data: existingReviewRow } = await supabase
+    //
+    // Fail closed on the lookup itself: supabase-js returns an `error`
+    // rather than throwing, so a failed SELECT here would otherwise leave
+    // `existingReviewRow` `null` — indistinguishable from "no review
+    // exists" — and wave the destructive upsert through on nothing more
+    // than a transient database error. Refusing here costs a retry; letting
+    // it through on a lookup failure costs prose that can't be recovered.
+    const { data: existingReviewRow, error: existingReviewErr } = await supabase
       .from('tool_reviews')
       .select('id')
       .eq('tool_id', toolId)
       .eq('created_by', user.id)
       .maybeSingle()
+    if (existingReviewErr) {
+      console.error('submitToolReview: existing-review lookup failed', {
+        toolId,
+        error: existingReviewErr,
+      })
+      return { error: 'Could not save your review. Try again.', values }
+    }
     const submittedReviewId = String(formData.get('review_id') ?? '').trim()
     if (!mayUpsertToolReview((existingReviewRow?.id as string | undefined) ?? null, submittedReviewId)) {
       return {
-        error: `You already reviewed ${toolName}. Pick it from the list above to edit your review.`,
+        // Softer than naming "the list": if getToolOptions also failed, the
+        // picker above offers only "add a tool that isn't listed" and there
+        // is no list to point at. Reachable only in that double-degraded
+        // state, so this is worded to stay true either way rather than
+        // being engineered around.
+        error: `You already reviewed ${toolName}. Select it above to edit that review instead of submitting a new one.`,
         values,
       }
     }
