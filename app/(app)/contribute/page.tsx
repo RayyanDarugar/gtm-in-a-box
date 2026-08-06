@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase/server'
-import { createServiceClient } from '@/lib/supabase/service'
 import { getJtbdList, type JtbdSummary } from '@/lib/retrieval/jtbd'
 import { PlaybookForm } from '@/components/PlaybookForm'
 import { CategoryProposalForm } from '@/components/CategoryProposalForm'
@@ -43,15 +42,16 @@ export default async function ContributePage() {
     titleById[j.id] = j.title
   }
 
-  // playbooks' own RLS SELECT policy is `status = 'published'`, so a
-  // founder's own needs_review drafts are invisible under the
-  // request-scoped client above — the service client reads them, scoped
-  // explicitly to this caller and to needs_review, since that scoping is no
-  // longer coming from RLS.
+  // own_drafts_read (see 2026-08-06-ingest-drafts-rls.sql) is what makes a
+  // needs_review row visible to this request-scoped client at all — kb_read
+  // alone would return nothing here. The explicit filters below are still
+  // both needed: without eq('status', 'needs_review'), the two policies
+  // together (own drafts, plus every published playbook) would also pull in
+  // the whole published library, not just this founder's drafts.
   const { data: { user } } = await supabase.auth.getUser()
   let drafts: DraftRow[] = []
   if (user) {
-    const { data } = await createServiceClient()
+    const { data } = await supabase
       .from('playbooks')
       .select(DRAFT_COLUMNS)
       .eq('created_by', user.id)

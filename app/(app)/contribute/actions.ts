@@ -142,15 +142,15 @@ export async function submitPlaybook(
  * fresh contribution (`parsePlaybookForm`), so a draft can never be
  * published in a shape a typed contribution could not reach.
  *
- * playbooks' own RLS SELECT policy is `status = 'published'`, so a
- * needs_review row — including a founder's own draft — is invisible under
- * the request-scoped client, and there is no UPDATE policy on playbooks at
- * all, nor a DELETE policy on playbook_motions or assets. RLS cannot do this
- * job, so the service client does the actual read and writes, and the
- * ownership check right after the read is what stands in for it: a draft
- * that does not exist and one that exists but is someone else's, or is no
- * longer needs_review, return the exact same error, so this action never
- * confirms which case it is.
+ * own_drafts_read, contribute_playbook_update, and the two child delete
+ * policies (see 2026-08-06-ingest-drafts-rls.sql) are what make this
+ * reachable at all under RLS — the request-scoped client can read, update,
+ * and replace the children of a draft the caller created, and nothing else.
+ * The explicit ownership check right after the read is defence in depth on
+ * top of that, and it is also what lets this return a deliberate "not
+ * found": a draft that does not exist and one that exists but is someone
+ * else's, or is no longer needs_review, return the exact same error, so this
+ * action never confirms which case it is.
  */
 export async function updateDraftPlaybook(
   _prev: ActionState,
@@ -173,8 +173,7 @@ export async function updateDraftPlaybook(
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'Your session expired. Sign in and try again.', values }
 
-    const admin = createServiceClient()
-    const { data: draft } = await admin
+    const { data: draft } = await supabase
       .from('playbooks')
       .select('id, created_by, status, contributor_id, company_slug')
       .eq('id', draftId)
@@ -240,7 +239,7 @@ export async function updateDraftPlaybook(
       status,
     )
 
-    const { error: updateErr } = await admin
+    const { error: updateErr } = await supabase
       .from('playbooks')
       .update({ ...prepared.row, updated_at: new Date().toISOString() })
       .eq('id', draftId)
@@ -249,11 +248,11 @@ export async function updateDraftPlaybook(
     // Replace children outright rather than diff them — delete then
     // reinsert, same as the sheet importer, so the stored set always
     // matches exactly what the form just submitted.
-    const { error: dmErr } = await admin
+    const { error: dmErr } = await supabase
       .from('playbook_motions')
       .delete()
       .eq('playbook_id', draftId)
-    const { error: daErr } = await admin.from('assets').delete().eq('playbook_id', draftId)
+    const { error: daErr } = await supabase.from('assets').delete().eq('playbook_id', draftId)
     if (dmErr || daErr) {
       return {
         error: 'Your changes were saved, but the motions and assets could not be refreshed. Try again.',
@@ -262,7 +261,7 @@ export async function updateDraftPlaybook(
     }
 
     if (prepared.motions.length) {
-      const { error } = await admin
+      const { error } = await supabase
         .from('playbook_motions')
         .insert(prepared.motions.map((m) => ({ playbook_id: draftId, motion_slug: m })))
       if (error) {
@@ -274,7 +273,7 @@ export async function updateDraftPlaybook(
     }
 
     if (prepared.assets.length) {
-      const { error } = await admin
+      const { error } = await supabase
         .from('assets')
         .insert(prepared.assets.map((a) => ({ playbook_id: draftId, ...a })))
       if (error) {
@@ -306,11 +305,12 @@ export async function updateDraftPlaybook(
 
 /**
  * Deletes a draft outright — an extraction that turned out to be wrong
- * should not be permanent. Same ownership rule as updateDraftPlaybook: the
- * service client reads the row (RLS hides needs_review rows from everyone,
- * owner included), and the explicit check afterward — exists, still
- * needs_review, created_by is the caller — is what makes "not found" and
- * "not yours" indistinguishable from each other.
+ * should not be permanent. contribute_playbook_delete lets the caller delete
+ * any in-app playbook they created (published or not), so the explicit
+ * check right after the read — exists, still needs_review, created_by is the
+ * caller — is defence in depth: it stops this action from also being usable
+ * to delete a published playbook, and is what makes "not found" and "not
+ * yours" indistinguishable from each other.
  */
 export async function discardDraft(
   _prev: ActionState,
@@ -324,8 +324,7 @@ export async function discardDraft(
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'Your session expired. Sign in and try again.' }
 
-    const admin = createServiceClient()
-    const { data: draft } = await admin
+    const { data: draft } = await supabase
       .from('playbooks')
       .select('id, created_by, status')
       .eq('id', draftId)
@@ -339,7 +338,7 @@ export async function discardDraft(
     // zero rows affected, not an error, so a race with a second discard (or
     // anything else that beat this one to the row) must not be reported as
     // if it succeeded here too.
-    const { data: removed, error } = await admin
+    const { data: removed, error } = await supabase
       .from('playbooks')
       .delete()
       .eq('id', draftId)

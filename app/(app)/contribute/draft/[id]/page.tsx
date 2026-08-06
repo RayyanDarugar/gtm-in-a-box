@@ -1,20 +1,19 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
-import { createServiceClient } from '@/lib/supabase/service'
 import { getJtbdList, PLAYBOOK_SELECT, mapPlaybookRow } from '@/lib/retrieval/jtbd'
 import { PlaybookForm } from '@/components/PlaybookForm'
 import type { FormValues } from '@/lib/form-values'
 
 /**
  * Loads one draft into the normal contribution form so a founder can finish
- * it. playbooks' own RLS SELECT policy is `status = 'published'`, so a
- * needs_review row — including the caller's own draft — is invisible under
- * the request-scoped client; the service client reads it, and the ownership
- * check right after is what stands in for RLS, same rule as
- * updateDraftPlaybook and discardDraft. A draft that is missing or not the
- * caller's reads as a plain "not found", never a redirect — a redirect to
- * the list would leak that the id exists.
+ * it. own_drafts_read (see 2026-08-06-ingest-drafts-rls.sql) is what makes a
+ * needs_review row visible to the request-scoped client at all, and only to
+ * the founder who created it. The explicit ownership check right after the
+ * read is defence in depth on top of that, and it is also what lets a draft
+ * that is missing or not the caller's read as a plain "not found" — never a
+ * redirect, which would leak that the id exists — same rule as
+ * updateDraftPlaybook and discardDraft.
  */
 export default async function DraftPage({
   params,
@@ -30,7 +29,7 @@ export default async function DraftPage({
   // a null value.
   if (!user) redirect('/sign-in')
 
-  const { data: row } = await createServiceClient()
+  const { data: row } = await supabase
     .from('playbooks')
     .select(PLAYBOOK_SELECT)
     .eq('id', id)

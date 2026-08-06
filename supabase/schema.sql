@@ -333,18 +333,34 @@ create policy own_saved_playbooks on saved_playbooks for all to authenticated
 create policy propose_jtbd on jtbd for insert to authenticated
   with check (status = 'proposed' and proposed_by = auth.uid());
 
+-- Ingestion writes playbooks as needs_review so an unfinished draft cannot
+-- reach a prompt — status is widened from published-only to admit that.
 create policy contribute_playbook on playbooks for insert to authenticated
   with check (
     source = 'in_app'
-    and status = 'published'
+    and status in ('published', 'needs_review')
     and source_hash is null
     and created_by = auth.uid()
   );
+
+-- Reading your own drafts. Additive: kb_read still exposes every published
+-- playbook to everyone, and Postgres ORs permissive policies together, so
+-- this widens visibility to your own drafts and nothing else.
+create policy own_drafts_read on playbooks for select to authenticated
+  using (status = 'needs_review' and created_by = auth.uid());
 
 -- Let a contributor remove their own in-app playbook, so a failed multi-step
 -- insert can be rolled back instead of orphaning a half-written row.
 create policy contribute_playbook_delete on playbooks for delete to authenticated
   using (source = 'in_app' and created_by = auth.uid());
+
+-- Finishing a draft. `using` restricts this to drafts you created, so a
+-- published playbook cannot be edited through this path; `with check`
+-- governs what the row may become, and pinning created_by there stops the
+-- row being handed to someone else on the way out.
+create policy contribute_playbook_update on playbooks for update to authenticated
+  using (source = 'in_app' and status = 'needs_review' and created_by = auth.uid())
+  with check (source = 'in_app' and source_hash is null and created_by = auth.uid());
 
 create policy contribute_playbook_motions on playbook_motions for insert to authenticated
   with check (
@@ -353,8 +369,27 @@ create policy contribute_playbook_motions on playbook_motions for insert to auth
     )
   );
 
+-- Replacing a draft's motions on save. The subquery reads playbooks under
+-- the caller's own RLS, so own_drafts_read is what makes a draft reachable
+-- here at all.
+create policy contribute_playbook_motions_delete on playbook_motions for delete to authenticated
+  using (
+    playbook_id in (
+      select id from playbooks where source = 'in_app' and created_by = auth.uid()
+    )
+  );
+
 create policy contribute_assets on assets for insert to authenticated
   with check (
+    playbook_id in (
+      select id from playbooks where source = 'in_app' and created_by = auth.uid()
+    )
+  );
+
+-- Replacing a draft's assets on save — same reasoning as
+-- contribute_playbook_motions_delete.
+create policy contribute_assets_delete on assets for delete to authenticated
+  using (
     playbook_id in (
       select id from playbooks where source = 'in_app' and created_by = auth.uid()
     )
