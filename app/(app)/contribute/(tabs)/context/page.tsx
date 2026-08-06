@@ -85,9 +85,8 @@ export default async function ContributeContextPage() {
 
       {!docsFailed && docs.length === 0 && (
         <p className="mb-8 text-[var(--ink-muted)]">
-          Nothing filed yet. Whatever you add below is read on every brief, chat reply and
-          suggestion from here on — it will show up in this list once it&apos;s saved, and you
-          can remove it later if it turns out wrong or goes stale.
+          Nothing filed yet. Whatever you add below will show up in this list once it&apos;s
+          saved, and you can remove it later if it turns out wrong or goes stale.
         </p>
       )}
 
@@ -109,7 +108,7 @@ export default async function ContributeContextPage() {
                 <ContextDocRemoveButton docId={d.id} label={d.label ?? 'Untitled document'} />
               </div>
               {d.preview && (
-                <p className="mt-3 text-sm text-[var(--ink-muted)]">
+                <p className="mt-3 break-words text-sm text-[var(--ink-muted)]">
                   {d.preview}
                   {d.truncated && '…'}
                 </p>
@@ -119,6 +118,12 @@ export default async function ContributeContextPage() {
         </ul>
       )}
 
+      <h2 className="mb-1 font-[family-name:var(--font-space-mono)] text-sm uppercase tracking-wide text-[var(--ink-muted)]">
+        File a document
+      </h2>
+      <p className="mb-5 text-[var(--ink-muted)]">
+        Paste text or upload a PDF. It joins the list above once it&apos;s saved.
+      </p>
       <div
         className="rounded-lg border p-6"
         style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
