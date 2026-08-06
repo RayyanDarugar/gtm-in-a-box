@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { briefJsonSchema, briefSchema } from '@/lib/prompts/schemas'
+import { briefJsonSchema, briefSchema, parseCachedBrief } from '@/lib/prompts/schemas'
 import { EFFORT, MAX_TOKENS, MODEL } from '@/lib/prompts/model'
 
 describe('model config', () => {
@@ -65,6 +65,36 @@ describe('briefSchema', () => {
 
   it('allows empty learnings and avoid for a zero-coverage job', () => {
     expect(() => briefSchema.parse({ ...valid, hive_learnings: [], avoid: [] })).not.toThrow()
+  })
+})
+
+describe('parseCachedBrief', () => {
+  const valid = {
+    situation: 'You are pre-launch with no pipeline and a stack-defined segment.',
+    first_moves: [{ move: 'Pick two lookalike accounts', playbook_id: 'pb-1' }],
+    hive_learnings: [{ point: 'TheirStack beat keyword search', playbook_id: 'pb-1' }],
+    avoid: [{ point: 'Hawser drops hard keywords', playbook_id: 'pb-2' }],
+    who_to_talk_to: [{ contributor: 'Thomas Zang', why: 'Ran this at Checksum' }],
+  }
+
+  it('returns the parsed brief when cached content matches the current schema', () => {
+    expect(parseCachedBrief(valid)).toEqual(valid)
+  })
+
+  it('returns null when cached content is missing a required field — a shape an older prompt version could have written', () => {
+    const { who_to_talk_to: _drop, ...withoutWhoToTalkTo } = valid
+    expect(parseCachedBrief(withoutWhoToTalkTo)).toBeNull()
+  })
+
+  it('returns null when cached content is not an object at all', () => {
+    expect(parseCachedBrief(null)).toBeNull()
+    expect(parseCachedBrief('a string, not a brief')).toBeNull()
+    expect(parseCachedBrief(undefined)).toBeNull()
+  })
+
+  it('returns null when a list field holds the wrong item shape', () => {
+    const malformed = { ...valid, first_moves: [{ move: 'no playbook_id key' }] }
+    expect(parseCachedBrief(malformed)).toBeNull()
   })
 })
 

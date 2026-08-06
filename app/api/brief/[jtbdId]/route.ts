@@ -3,7 +3,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { createServerClient } from '@/lib/supabase/server'
 import { getAnthropicClient, briefRequestParams } from '@/lib/anthropic'
 import { buildBriefRequest, corpusHash, profileHash } from '@/lib/prompts/brief'
-import { briefSchema } from '@/lib/prompts/schemas'
+import { briefSchema, parseCachedBrief } from '@/lib/prompts/schemas'
 import { sanitizeBriefCitations } from '@/lib/prompts/sanitize'
 import { MODEL, PROMPT_VERSION } from '@/lib/prompts/model'
 import { briefCacheDecision } from '@/lib/prompts/cache'
@@ -67,11 +67,17 @@ export async function POST(
         promptVersion: PROMPT_VERSION,
       })
       if (decision !== 'regenerate') {
-        return NextResponse.json({
-          brief: cached!.content,
-          cached: true,
-          stale: decision === 'serve-stale',
-        })
+        const cachedBrief = parseCachedBrief(cached?.content)
+        if (cachedBrief) {
+          return NextResponse.json({
+            brief: cachedBrief,
+            cached: true,
+            stale: decision === 'serve-stale',
+          })
+        }
+        // Cached content no longer matches the current shape — fall through
+        // and regenerate rather than handing BriefPanel something its
+        // unguarded `.map` was never built to survive.
       }
     }
 

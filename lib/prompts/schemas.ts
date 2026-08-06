@@ -34,6 +34,20 @@ export const briefSchema = z.object({
 export type Brief = z.infer<typeof briefSchema>
 
 /**
+ * Validates a cached `briefs.content` row against the current schema before
+ * it is served or rendered. `prompt_version` is a human-maintained signal —
+ * a cache row can carry a shape the current schema (or BriefPanel) no
+ * longer expects even when its version happens to still match, because a
+ * schema change and a wording change do not always land in the same commit.
+ * Returns null so the caller can fall through to regeneration instead of
+ * handing a mismatched shape to a `.map` that assumes it is well-formed.
+ */
+export function parseCachedBrief(content: unknown): Brief | null {
+  const parsed = briefSchema.safeParse(content)
+  return parsed.success ? parsed.data : null
+}
+
+/**
  * Hand-written JSON Schema for `output_config.format`.
  * Structured outputs require `additionalProperties: false` on every object
  * and do not support string/array length constraints — so `minItems` and
