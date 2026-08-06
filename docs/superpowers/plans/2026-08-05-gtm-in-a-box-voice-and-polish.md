@@ -408,10 +408,10 @@ right for new playbooks, wrong for a voice we are replacing."
 
 ---
 
-## Task 2: Brief schema — narrative lead, optional citations
+## Task 2: Brief schema and panel — narrative lead, optional citations
 
 **Files:**
-- Modify: `lib/prompts/schemas.ts`, `lib/prompts/__tests__/schemas.test.ts`
+- Modify: `lib/prompts/schemas.ts`, `lib/prompts/__tests__/schemas.test.ts`, `components/BriefPanel.tsx:68-125`
 
 **Interfaces:**
 - Consumes: nothing from Task 1.
@@ -610,17 +610,108 @@ export const briefJsonSchema = {
 Run: `npx vitest run lib/prompts/__tests__/schemas.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Run the full suite and typecheck**
+- [ ] **Step 5: Rewrite the BriefPanel body**
+
+`BriefPanel` reads `brief.what_it_is`, `brief.why_now`, and `brief.first_steps`, so it stops compiling the moment Step 3 lands. It is rewritten here, in the same task and the same commit, so that every commit on this branch typechecks.
+
+In `components/BriefPanel.tsx`, replace the whole `{brief && ( ... )}` block (currently lines 68–125) with:
+
+```tsx
+      {brief && (
+        <div className="mt-4 flex flex-col gap-5">
+          <p>{brief.situation}</p>
+
+          <div>
+            <h3 className="font-semibold">First moves</h3>
+            <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5">
+              {brief.first_moves.map((m, i) => (
+                <li key={i}>
+                  {m.move} <Provenance playbookId={m.playbook_id} />
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          {brief.hive_learnings.length > 0 && (
+            <div>
+              <h3 className="font-semibold">What the hive learned</h3>
+              <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
+                {brief.hive_learnings.map((l, i) => (
+                  <li key={i}>
+                    {l.point} <Provenance playbookId={l.playbook_id} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {brief.avoid.length > 0 && (
+            <div>
+              <h3 className="font-semibold">What to avoid</h3>
+              <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
+                {brief.avoid.map((a, i) => (
+                  <li key={i}>
+                    {a.point} <Provenance playbookId={a.playbook_id} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {brief.who_to_talk_to.length > 0 && (
+            <div>
+              <h3 className="font-semibold">Who to talk to</h3>
+              <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
+                {brief.who_to_talk_to.map((w, i) => (
+                  <li key={i}><strong>{w.contributor}</strong> — {w.why}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+```
+
+Add this component at the bottom of the same file, after the `BriefPanel` function:
+
+```tsx
+/**
+ * Per-point provenance. A cited point links to the playbook backing it; an
+ * uncited one is general practice and says so. Both are marked in the same
+ * place at the same weight, so the reader can tell proven from reasoned
+ * without the brief being split into two sections.
+ */
+function Provenance({ playbookId }: { playbookId: string }) {
+  if (playbookId === '') {
+    return (
+      <span className="font-[family-name:var(--font-space-mono)] text-xs text-[var(--ink-muted)]">
+        ·general practice
+      </span>
+    )
+  }
+  return (
+    <a
+      href={`#playbook-${playbookId}`}
+      className="font-[family-name:var(--font-space-mono)] text-xs underline"
+    >
+      source
+    </a>
+  )
+}
+```
+
+The section heading is "First moves", not "Start here" — `SuggestionCards` already uses "Start here" on the dashboard and two different meanings under one label is worse than a rename.
+
+- [ ] **Step 6: Run the full suite and typecheck**
 
 Run: `npm test && npx tsc --noEmit`
+Expected: PASS, and **no** type errors. If `tsc` still reports errors in `BriefPanel.tsx`, Step 5 is incomplete — do not commit.
 
-Expected: `BriefPanel.tsx` fails typecheck because it reads `brief.what_it_is`, `brief.why_now`, and `brief.first_steps`. That is expected and is fixed in Task 4. Note the errors and continue — do **not** patch BriefPanel here.
-
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
-git add lib/prompts/schemas.ts lib/prompts/__tests__/schemas.test.ts
-git commit -m "feat: brief schema gains a narrative lead and optional citations
+git add lib/prompts/schemas.ts lib/prompts/__tests__/schemas.test.ts components/BriefPanel.tsx
+git commit -m "feat: brief leads with a narrative and marks its provenance
 
 hive_learnings and avoid both required a playbook_id, so the model could only
 restate our own entered tactics back as warnings — the 'it over-indexes on
@@ -628,7 +719,8 @@ what we input' complaint was the schema, not the prompt. what_it_is and
 why_now collapse into a company-specific situation paragraph; first_steps
 becomes first_moves and can cite.
 
-BriefPanel does not compile against this yet; Task 4 rewrites it."
+BriefPanel moves action above evidence and marks each point as either sourced
+or general practice, so a founder can still tell proven from reasoned."
 ```
 
 ---
@@ -867,13 +959,16 @@ attribution."
 
 ---
 
-## Task 4: Prompts and BriefPanel — answer first
+## Task 4: Prompts — answer first
 
 **Files:**
-- Modify: `lib/prompts/brief.ts:9-28`, `lib/prompts/chat.ts:9-27`, `components/BriefPanel.tsx:68-125`
+- Modify: `lib/prompts/brief.ts:9-28`, `lib/prompts/chat.ts:9-27`
+- Test: `lib/prompts/__tests__/brief.test.ts`, `lib/prompts/__tests__/chat.test.ts`
+
+Do **not** touch `components/BriefPanel.tsx` — Task 2 already rewrote it to the new shape.
 
 **Interfaces:**
-- Consumes: `Brief` (Task 2) with `situation` / `first_moves`.
+- Consumes: `Brief` (Task 2) with `situation` / `first_moves` — the field names the new prompts must instruct the model to produce.
 - Produces: no new exports. `BRIEF_SYSTEM` and `CHAT_SYSTEM` keep their names and stay frozen template-free strings.
 
 - [ ] **Step 1: Write the failing test**
@@ -1014,117 +1109,28 @@ Rules:
 Run: `npx vitest run lib/prompts/__tests__/brief.test.ts lib/prompts/__tests__/chat.test.ts`
 Expected: PASS.
 
-- [ ] **Step 6: Rewrite the BriefPanel body**
-
-In `components/BriefPanel.tsx`, replace the whole `{brief && ( ... )}` block (currently lines 68–125) with:
-
-```tsx
-      {brief && (
-        <div className="mt-4 flex flex-col gap-5">
-          <p>{brief.situation}</p>
-
-          <div>
-            <h3 className="font-semibold">First moves</h3>
-            <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5">
-              {brief.first_moves.map((m, i) => (
-                <li key={i}>
-                  {m.move} <Provenance playbookId={m.playbook_id} />
-                </li>
-              ))}
-            </ol>
-          </div>
-
-          {brief.hive_learnings.length > 0 && (
-            <div>
-              <h3 className="font-semibold">What the hive learned</h3>
-              <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
-                {brief.hive_learnings.map((l, i) => (
-                  <li key={i}>
-                    {l.point} <Provenance playbookId={l.playbook_id} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {brief.avoid.length > 0 && (
-            <div>
-              <h3 className="font-semibold">What to avoid</h3>
-              <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
-                {brief.avoid.map((a, i) => (
-                  <li key={i}>
-                    {a.point} <Provenance playbookId={a.playbook_id} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {brief.who_to_talk_to.length > 0 && (
-            <div>
-              <h3 className="font-semibold">Who to talk to</h3>
-              <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
-                {brief.who_to_talk_to.map((w, i) => (
-                  <li key={i}><strong>{w.contributor}</strong> — {w.why}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
-```
-
-Add this component at the bottom of the same file, after the `BriefPanel` function:
-
-```tsx
-/**
- * Per-point provenance. A cited point links to the playbook backing it; an
- * uncited one is general practice and says so. Both are marked in the same
- * place at the same weight, so the reader can tell proven from reasoned
- * without the brief being split into two sections.
- */
-function Provenance({ playbookId }: { playbookId: string }) {
-  if (playbookId === '') {
-    return (
-      <span className="font-[family-name:var(--font-space-mono)] text-xs text-[var(--ink-muted)]">
-        ·general practice
-      </span>
-    )
-  }
-  return (
-    <a
-      href={`#playbook-${playbookId}`}
-      className="font-[family-name:var(--font-space-mono)] text-xs underline"
-    >
-      source
-    </a>
-  )
-}
-```
-
-- [ ] **Step 7: Typecheck**
+- [ ] **Step 6: Typecheck**
 
 Run: `npx tsc --noEmit`
 Expected: no errors. This clears the BriefPanel failures carried from Task 2.
 
-- [ ] **Step 8: Run the full suite**
+- [ ] **Step 7: Run the full suite**
 
 Run: `npm test`
 Expected: PASS.
 
-- [ ] **Step 9: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
-git add lib/prompts/brief.ts lib/prompts/chat.ts components/BriefPanel.tsx \
+git add lib/prompts/brief.ts lib/prompts/chat.ts \
   lib/prompts/__tests__/brief.test.ts lib/prompts/__tests__/chat.test.ts
 git commit -m "feat: lead with the answer in briefs and chat
 
 Both system prompts ordered the coverage disclaimer first — chat said it
-outright, 'say so plainly in your first sentence' — and BriefPanel rendered
-evidence above action. Reviewers read that as the tool hedging before it
-helped. Advice now comes first, gaps are mentioned where they change the
-recommendation, and avoid names traps this company is walking into rather
-than replaying what other companies tried."
+outright, 'say so plainly in your first sentence'. Reviewers read that as the
+tool hedging before it helped. Advice now comes first, gaps are mentioned
+where they change the recommendation, and avoid names traps this company is
+walking into rather than replaying what other companies tried."
 ```
 
 ---
