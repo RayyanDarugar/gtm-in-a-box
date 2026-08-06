@@ -32,6 +32,12 @@ export const EFFORT: Record<CallPath, 'low' | 'medium' | 'high' | 'xhigh' | 'max
   classify: 'high',
   handoff: 'high',
   project_suggest: 'high',
+  // Stays 'high' with every other path. Ingest is the strongest candidate for
+  // raising first — it distils a rambling transcript into several playbooks in
+  // one call, and thin output here is what a founder fixes by hand afterwards —
+  // but the effort sweep is deliberately deferred until Majordomo can measure
+  // it, and schemas.test.ts pins the uniformity. Raise it there, against real
+  // transcripts, not here by feel.
   ingest: 'high',
 }
 

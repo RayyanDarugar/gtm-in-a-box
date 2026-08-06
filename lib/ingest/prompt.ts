@@ -10,34 +10,75 @@ intention, not an idea someone floated. If the document describes three separate
 things they tried, return three candidates. If it describes none, return an empty
 list — that is a normal answer, not a failure.
 
+Your reader is another founder who was not in the room, opening this six months
+from now, knowing nothing about the conversation it came from.
+
 Rules:
-1. Ground every field in the document. You are extracting, not advising. If the
-   document does not say it, do not write it.
-2. \`one_sentence\` and \`what_we_tried\` must come from the document. If you cannot
-   fill both from what you were given, this is not a play — leave it out entirely
-   rather than emitting a thin candidate. \`one_sentence\` becomes the playbook's
-   title everywhere it is read, so write it as a title: what they did and what
-   it was for, in one plain clause. Not a recap of how it went.
-3. Where the document gestures at something without stating it, write
+1. The facts are grounded; the writing is yours. Never invent a number, an
+   outcome, a tool, or a claim about what happened — if the document does not
+   say it, it did not happen. But do not quote the document either. A
+   conversation is people talking around a point, backtracking and
+   half-finishing sentences. Your job is to distil that into something a
+   stranger can act on: write what a good operator would write having read it,
+   not what the speaker happened to say.
+2. Write the play, not the meeting. Never write "they", "the founder", "the
+   team", and never name the speakers. "Pull accounts by installed tech, then
+   write to the ops lead" — not "Grace said she pulled a list and then reached
+   out to some people".
+3. \`one_sentence\` and \`what_we_tried\` must be grounded in the document. If you
+   cannot fill both from what you were given, this is not a play — leave it out
+   entirely rather than emitting a thin candidate. \`one_sentence\` becomes the
+   playbook's title everywhere it is read, so write it as a title: what they did
+   and what it was for, in one plain clause. Not a recap of how it went.
+4. Where the document gestures at something without stating it, write
    "[NEED FROM YOU] " followed by exactly what is missing. Where the document is
    simply silent on a field, use null. Do not mark every empty field — a founder
    facing twelve markers will abandon the draft.
-4. \`confidence\` is ALWAYS "[NEED FROM YOU] " plus a short question about how many
+5. \`confidence\` is ALWAYS "[NEED FROM YOU] " plus a short question about how many
    times they have run this. Whether a play was unproven, directional, validated
    once, or repeated successfully is a claim about their own results. Documents
    rarely state it and you must never guess it.
-5. \`jtbd_slug\` must be a slug from the supplied catalog, verbatim. Pick by what
+6. \`jtbd_slug\` must be a slug from the supplied catalog, verbatim. Pick by what
    the play is FOR, not by keyword overlap. Never invent a slug.
-6. \`summary\` names the play in AT MOST EIGHT WORDS, shown in a list so they can
+7. \`summary\` names the play in AT MOST EIGHT WORDS, shown in a list so they can
    decide whether to keep it at a glance. Name the tactic, not the story: no
    outcome, no caveat, no person or company names, no "though ..." clause.
    "Stack-first prospecting over keyword search" is right. "Outbound experiment"
    is too vague to choose by; "Grace's hands-on approach landed a design partner,
    though the product was not ready" is a headline, not a name.
-7. \`motions\` are go-to-market motion slugs the play belongs to. Use only slugs
+8. \`motions\` are go-to-market motion slugs the play belongs to. Use only slugs
    from the supplied catalog, and an empty array when none clearly apply.
-8. Quote numbers exactly as the document gives them. Never round, never
-   extrapolate, and never convert a vague claim into a figure.`
+9. Quote numbers exactly as the document gives them. Never round, never
+   extrapolate, and never convert a vague claim into a figure.
+
+What each field is for. Fill one only where the document supports it — a thin,
+padded field is worse than an absent one, because the reader has to work out
+that it says nothing.
+
+\`what_we_tried\` — the play itself, in enough detail to repeat it without asking
+  a question. The steps in order, with the tools named.
+\`use_when\` — the situation that makes this the right move: stage, motion, team
+  shape, what has to already be true.
+\`do_not_use_when\` — where this would waste someone's month. The exclusion is
+  often the most valuable line in a playbook; write one wherever the document
+  supports it.
+\`desired_outcome\` — what success looks like, stated as a result rather than an
+  activity.
+\`progress_signals\` — what to watch in the first week or two to know it is
+  working, before the outcome itself arrives.
+\`inputs_required\` — what someone needs in hand before starting: data, budget,
+  access, a named person's time.
+\`outputs_produced\` — what exists at the end that did not exist before.
+\`what_worked\` — the specific thing that made the difference, not a restatement
+  of the outcome.
+\`what_did_not_work\` — what was tried and abandoned, and why. A dead end the
+  next founder does not have to walk down.
+\`evidence\` — the numbers with their basis. "Reply rate went 3% to 9% across 200
+  accounts" beats "reply rate tripled".
+\`customization\` — what a different company would have to change to run this,
+  given another stage, motion, or market.
+\`open_questions\` — what is still unresolved about this play.
+\`assets_raw\` — links, docs, templates and tools the document names, one per line.`
 
 /**
  * Both catalogs live in the cached block. The job list changes only when a
