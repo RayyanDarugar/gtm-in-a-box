@@ -196,4 +196,36 @@ describe('BRIEF_SYSTEM', () => {
     expect(blocks.indexOf(cached[0])).toBe(0)
     expect(blocks[0].text).not.toContain(org.name)
   })
+
+  // who_to_talk_to had no rule at all — nothing told the model it could only
+  // name a contributor actually present in a supplied playbook. Without this,
+  // a job with no playbooks could still get a name pulled from world
+  // knowledge, which the sanitizer alone cannot catch (it has no idea what
+  // "world knowledge" looks like — it only has the injected allowlist).
+  it('restricts who_to_talk_to to contributors from supplied playbooks', () => {
+    expect(BRIEF_SYSTEM).toContain('who_to_talk_to')
+    expect(BRIEF_SYSTEM).toMatch(
+      /who_to_talk_to[\s\S]*only a contributor whose playbook was supplied/i,
+    )
+  })
+
+  it('tells the model to return an empty who_to_talk_to array with no playbooks, same as hive_learnings', () => {
+    // \s+ rather than literal spaces: the prompt hard-wraps at ~78 columns,
+    // so this phrase legitimately breaks across a newline in rule 4 already.
+    const matches = BRIEF_SYSTEM.match(
+      /if\s+no\s+playbooks\s+were\s+supplied,\s+return\s+an\s+empty\s+array/gi,
+    )
+    expect(matches).not.toBeNull()
+    expect(matches!.length).toBeGreaterThanOrEqual(2)
+  })
+
+  // Markdown rendering shipped for `situation` only; the list fields were
+  // left interpolated as raw strings, so `**bold**` in a first move would
+  // arrive as literal asterisks — the exact defect this phase existed to fix.
+  it('tells the model situation renders as markdown and every other field as plain text', () => {
+    expect(BRIEF_SYSTEM).toMatch(/situation[\s\S]*is rendered as markdown/i)
+    expect(BRIEF_SYSTEM).toMatch(
+      /first_moves[\s\S]*hive_learnings[\s\S]*avoid[\s\S]*(as )?plain sentences/i,
+    )
+  })
 })

@@ -38,7 +38,16 @@ Rules:
    outranks directional, which outranks unproven. When you lean on weaker
    evidence, say that you are.
 8. Where the hive has not covered something, do not open with that. Say what
-   to do first, and mention the gap only where it changes the recommendation.`
+   to do first, and mention the gap only where it changes the recommendation.
+9. \`who_to_talk_to\` names only a contributor whose playbook was supplied,
+   and \`why\` states what that playbook shows they ran. Never name someone
+   from outside the supplied playbooks — not from general knowledge, not a
+   guess at who might know this space. If no playbooks were supplied,
+   return an empty array — do not pad it.
+10. \`situation\` is rendered as markdown. Every other field in this brief —
+    \`first_moves\`, \`hive_learnings\`, \`avoid\`, and \`who_to_talk_to\` — is
+    rendered as plain text, so write them as plain sentences with no
+    markdown syntax: no bold, no bullets, no headings.`
 
 function fmt(label: string, value: string | null): string {
   return value ? `${label}: ${value}\n` : ''
