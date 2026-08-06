@@ -3,6 +3,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { getJtbdList, type JtbdSummary } from '@/lib/retrieval/jtbd'
 import { PlaybookForm } from '@/components/PlaybookForm'
 import { CategoryProposalForm } from '@/components/CategoryProposalForm'
+import { IngestPanel } from '@/components/IngestPanel'
 
 export default async function ContributePage() {
   const supabase = await createServerClient()
@@ -28,6 +29,8 @@ export default async function ContributePage() {
   }
 
   const categories = jtbds.map((j) => ({ id: j.id, title: j.title }))
+  const titleBySlug: Record<string, string> = {}
+  for (const j of jtbds) titleBySlug[j.slug] = j.title
 
   return (
     <main className="mx-auto max-w-2xl p-8">
@@ -43,6 +46,22 @@ export default async function ContributePage() {
           ← Back to your library
         </Link>
       </header>
+
+      <section className="mb-12">
+        <h2 className="mb-1 font-[family-name:var(--font-space-mono)] text-sm uppercase tracking-wide text-[var(--ink-muted)]">
+          Have a transcript or a doc instead?
+        </h2>
+        <p className="mb-5 text-[var(--ink-muted)]">
+          Upload it and we&apos;ll draft the playbook for you to check over, instead of you
+          filling in the form below by hand.
+        </p>
+        <div
+          className="rounded-lg border p-6"
+          style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+        >
+          <IngestPanel titleBySlug={titleBySlug} />
+        </div>
+      </section>
 
       <section
         className="rounded-lg border p-6"
