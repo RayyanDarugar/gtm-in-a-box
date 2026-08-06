@@ -1,9 +1,16 @@
 import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
 import { getJtbdList, type JtbdSummary } from '@/lib/retrieval/jtbd'
 import { PlaybookForm } from '@/components/PlaybookForm'
 import { CategoryProposalForm } from '@/components/CategoryProposalForm'
 import { IngestPanel } from '@/components/IngestPanel'
+import { DraftList, type DraftRow } from '@/components/DraftList'
+
+const DRAFT_COLUMNS =
+  'id, jtbd_id, one_sentence, what_we_tried, use_when, do_not_use_when, desired_outcome, ' +
+  'progress_signals, inputs_required, outputs_produced, what_worked, what_did_not_work, ' +
+  'evidence, customization, open_questions'
 
 export default async function ContributePage() {
   const supabase = await createServerClient()
@@ -30,7 +37,28 @@ export default async function ContributePage() {
 
   const categories = jtbds.map((j) => ({ id: j.id, title: j.title }))
   const titleBySlug: Record<string, string> = {}
-  for (const j of jtbds) titleBySlug[j.slug] = j.title
+  const titleById: Record<string, string> = {}
+  for (const j of jtbds) {
+    titleBySlug[j.slug] = j.title
+    titleById[j.id] = j.title
+  }
+
+  // playbooks' own RLS SELECT policy is `status = 'published'`, so a
+  // founder's own needs_review drafts are invisible under the
+  // request-scoped client above — the service client reads them, scoped
+  // explicitly to this caller and to needs_review, since that scoping is no
+  // longer coming from RLS.
+  const { data: { user } } = await supabase.auth.getUser()
+  let drafts: DraftRow[] = []
+  if (user) {
+    const { data } = await createServiceClient()
+      .from('playbooks')
+      .select(DRAFT_COLUMNS)
+      .eq('created_by', user.id)
+      .eq('status', 'needs_review')
+      .order('created_at', { ascending: false })
+    drafts = (data ?? []) as unknown as DraftRow[]
+  }
 
   return (
     <main className="mx-auto max-w-2xl p-8">
@@ -62,6 +90,8 @@ export default async function ContributePage() {
           <IngestPanel titleBySlug={titleBySlug} />
         </div>
       </section>
+
+      <DraftList drafts={drafts} titleById={titleById} />
 
       <section
         className="rounded-lg border p-6"

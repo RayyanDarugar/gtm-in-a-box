@@ -6,7 +6,13 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { deleteOrphanedPlaybook, resolveContributorId } from '@/lib/contribute/contributor'
 import { parsePlaybookForm, preparePlaybook } from '@/lib/contribute/playbook-form'
 import { parseCategoryForm, prepareProposal } from '@/lib/contribute/category-form'
+import { hasPlaceholder, normalizeConfidence } from '@/lib/import/normalize'
 import { submittedValues, type FormValues } from '@/lib/form-values'
+import type { PlaybookStatus } from '@/lib/types'
+
+/** Same generic message for "no such draft" and "not yours" — see
+ *  updateDraftPlaybook and discardDraft. */
+const DRAFT_NOT_FOUND = 'Could not find that draft.'
 
 export type ActionState = {
   error?: string
@@ -129,6 +135,224 @@ export async function submitPlaybook(
   revalidatePath('/dashboard')
   revalidatePath('/hive')
   return result
+}
+
+/**
+ * Finishes a saved draft through the same form and the same validation as a
+ * fresh contribution (`parsePlaybookForm`), so a draft can never be
+ * published in a shape a typed contribution could not reach.
+ *
+ * playbooks' own RLS SELECT policy is `status = 'published'`, so a
+ * needs_review row — including a founder's own draft — is invisible under
+ * the request-scoped client, and there is no UPDATE policy on playbooks at
+ * all, nor a DELETE policy on playbook_motions or assets. RLS cannot do this
+ * job, so the service client does the actual read and writes, and the
+ * ownership check right after the read is what stands in for it: a draft
+ * that does not exist and one that exists but is someone else's, or is no
+ * longer needs_review, return the exact same error, so this action never
+ * confirms which case it is.
+ */
+export async function updateDraftPlaybook(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const values = submittedValues(formData)
+
+  const draftId = String(formData.get('draft_id') ?? '').trim()
+  if (!draftId) return { error: DRAFT_NOT_FOUND, values }
+
+  const parsed = parsePlaybookForm(formData)
+  if (!parsed.ok) {
+    return { error: 'Some fields need attention.', fieldErrors: parsed.errors, values }
+  }
+
+  let result: ActionState
+  let publishedNow = false
+  try {
+    const supabase = await createServerClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { error: 'Your session expired. Sign in and try again.', values }
+
+    const admin = createServiceClient()
+    const { data: draft } = await admin
+      .from('playbooks')
+      .select('id, created_by, status, contributor_id, company_slug')
+      .eq('id', draftId)
+      .maybeSingle()
+    if (!draft || draft.status !== 'needs_review' || draft.created_by !== user.id) {
+      return { error: DRAFT_NOT_FOUND, values }
+    }
+
+    // The category must exist AND be published — mirrors submitPlaybook.
+    const { data: jtbd } = await supabase
+      .from('jtbd')
+      .select('id')
+      .eq('id', parsed.value.jtbd_id)
+      .eq('status', 'published')
+      .maybeSingle()
+    if (!jtbd) return { error: 'That category is no longer available. Pick another.', values }
+
+    // Status is recomputed from what is on the form now, exactly the way
+    // candidateToRow computes it for a fresh extraction: a placeholder left
+    // in any free-text field, or a confidence normalizeConfidence itself
+    // flags, keeps the draft in needs_review. Unlike ingestion,
+    // confidenceMissing is NOT imported here — a blank confidence is not
+    // itself disqualifying. The extraction prompt requires the model to
+    // always write a marker into that field, so an empty one there means
+    // the model skipped the rule; a founder leaving the dropdown on "Not
+    // sure yet" is a legible, deliberate state instead.
+    //
+    // The <select> submits the Confidence enum's own key ("validated_once"),
+    // but normalizeConfidence was written to parse prose — a spreadsheet
+    // cell or an LLM's free-text answer — and only recognizes the
+    // space-separated phrasing ("validated once"). Swap the underscore for
+    // a space first, so a real pick round-trips through exactly as
+    // candidateToRow's does rather than reading as unrecognized text.
+    const confidenceText = parsed.value.confidence
+      ? parsed.value.confidence.replace(/_/g, ' ')
+      : null
+    const confidence = normalizeConfidence(confidenceText)
+    const freeText = [
+      parsed.value.one_sentence,
+      parsed.value.what_we_tried,
+      parsed.value.use_when,
+      parsed.value.do_not_use_when,
+      parsed.value.desired_outcome,
+      parsed.value.progress_signals,
+      parsed.value.inputs_required,
+      parsed.value.outputs_produced,
+      parsed.value.what_worked,
+      parsed.value.what_did_not_work,
+      parsed.value.evidence,
+      parsed.value.customization,
+      parsed.value.open_questions,
+      parsed.value.assets_raw,
+    ]
+    const needsReview = confidence.needsReview || hasPlaceholder(freeText)
+    const status: PlaybookStatus = needsReview ? 'needs_review' : 'published'
+
+    const prepared = preparePlaybook(
+      { ...parsed.value, confidence: confidence.value },
+      jtbd.id as string,
+      draft.contributor_id as string | null,
+      draft.company_slug as string | null,
+      user.id,
+      status,
+    )
+
+    const { error: updateErr } = await admin
+      .from('playbooks')
+      .update({ ...prepared.row, updated_at: new Date().toISOString() })
+      .eq('id', draftId)
+    if (updateErr) return { error: 'Could not save your changes. Try again.', values }
+
+    // Replace children outright rather than diff them — delete then
+    // reinsert, same as the sheet importer, so the stored set always
+    // matches exactly what the form just submitted.
+    const { error: dmErr } = await admin
+      .from('playbook_motions')
+      .delete()
+      .eq('playbook_id', draftId)
+    const { error: daErr } = await admin.from('assets').delete().eq('playbook_id', draftId)
+    if (dmErr || daErr) {
+      return {
+        error: 'Your changes were saved, but the motions and assets could not be refreshed. Try again.',
+        values,
+      }
+    }
+
+    if (prepared.motions.length) {
+      const { error } = await admin
+        .from('playbook_motions')
+        .insert(prepared.motions.map((m) => ({ playbook_id: draftId, motion_slug: m })))
+      if (error) {
+        return {
+          error: 'Your changes were saved, but the motions could not be refreshed. Try again.',
+          values,
+        }
+      }
+    }
+
+    if (prepared.assets.length) {
+      const { error } = await admin
+        .from('assets')
+        .insert(prepared.assets.map((a) => ({ playbook_id: draftId, ...a })))
+      if (error) {
+        return {
+          error: 'Your changes were saved, but the assets could not be refreshed. Try again.',
+          values,
+        }
+      }
+    }
+
+    publishedNow = status === 'published'
+    // No `values` on the success path — see submittedValues.
+    result = publishedNow
+      ? { ok: 'Thanks — your playbook is live in the library.' }
+      : { ok: 'Saved. Clear the remaining markers and pick a confidence level to publish it.' }
+  } catch {
+    return { error: 'Something went wrong saving your changes. Try again.', values }
+  }
+
+  // Outside the try/catch on purpose, mirroring submitPlaybook: if
+  // revalidatePath throws, the save already succeeded.
+  revalidatePath('/contribute')
+  if (publishedNow) {
+    revalidatePath('/dashboard')
+    revalidatePath('/hive')
+  }
+  return result
+}
+
+/**
+ * Deletes a draft outright — an extraction that turned out to be wrong
+ * should not be permanent. Same ownership rule as updateDraftPlaybook: the
+ * service client reads the row (RLS hides needs_review rows from everyone,
+ * owner included), and the explicit check afterward — exists, still
+ * needs_review, created_by is the caller — is what makes "not found" and
+ * "not yours" indistinguishable from each other.
+ */
+export async function discardDraft(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const draftId = String(formData.get('draft_id') ?? '').trim()
+  if (!draftId) return { error: DRAFT_NOT_FOUND }
+
+  try {
+    const supabase = await createServerClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { error: 'Your session expired. Sign in and try again.' }
+
+    const admin = createServiceClient()
+    const { data: draft } = await admin
+      .from('playbooks')
+      .select('id, created_by, status')
+      .eq('id', draftId)
+      .maybeSingle()
+    if (!draft || draft.status !== 'needs_review' || draft.created_by !== user.id) {
+      return { error: DRAFT_NOT_FOUND }
+    }
+
+    // Verified rather than merely awaited, same reasoning as
+    // deleteOrphanedPlaybook: a delete matching no row returns success with
+    // zero rows affected, not an error, so a race with a second discard (or
+    // anything else that beat this one to the row) must not be reported as
+    // if it succeeded here too.
+    const { data: removed, error } = await admin
+      .from('playbooks')
+      .delete()
+      .eq('id', draftId)
+      .select('id')
+    if (error || removed?.length !== 1) {
+      return { error: 'Could not discard that draft. Try again.' }
+    }
+  } catch {
+    return { error: 'Could not discard that draft. Try again.' }
+  }
+
+  revalidatePath('/contribute')
+  return {}
 }
 
 export async function proposeCategory(

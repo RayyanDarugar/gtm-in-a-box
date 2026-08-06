@@ -1,10 +1,10 @@
 'use client'
 
 import { useActionState } from 'react'
-import { submitPlaybook, type ActionState } from '@/app/(app)/contribute/actions'
+import { submitPlaybook, updateDraftPlaybook, type ActionState } from '@/app/(app)/contribute/actions'
 import { CONFIDENCE_ORDER, CONFIDENCE_TOKENS } from '@/lib/brand'
 import { MOTIONS } from '@/lib/types'
-import { checkedValues, defaultValueOf } from '@/lib/form-values'
+import { checkedValues, defaultValueOf, type FormValues } from '@/lib/form-values'
 
 export const CONTROL = 'rounded border border-[var(--border)] bg-[var(--surface)] p-2'
 
@@ -50,18 +50,33 @@ export function SuccessBanner({ message }: { message: string }) {
 
 export function PlaybookForm({
   categories,
+  initial,
+  draftId,
 }: {
   categories: { id: string; title: string }[]
+  initial?: FormValues
+  draftId?: string
 }) {
-  const [state, action, pending] = useActionState<ActionState, FormData>(submitPlaybook, {})
+  // Editing a draft posts to updateDraftPlaybook instead of submitPlaybook —
+  // chosen once, from the draftId prop, which does not change across this
+  // component's lifetime (a page navigation remounts it rather than toggling
+  // it in place).
+  const [state, action, pending] = useActionState<ActionState, FormData>(
+    draftId ? updateDraftPlaybook : submitPlaybook,
+    {},
+  )
   const fe = state.fieldErrors ?? {}
-  const dv = (name: string) => defaultValueOf(state.values, name)
-  const checkedMotions = checkedValues(state.values, 'motions')
+  // Same precedence CompanySettingsForm uses: an echoed failed submission
+  // wins over the prefilled row, so a mistyped field on save doesn't discard
+  // everything else the founder already fixed.
+  const dv = (name: string) => defaultValueOf(state.values ?? initial, name)
+  const checkedMotions = checkedValues(state.values ?? initial, 'motions')
 
   if (state.ok) return <SuccessBanner message={state.ok} />
 
   return (
     <form action={action} className="flex flex-col gap-5">
+      {draftId && <input type="hidden" name="draft_id" value={draftId} />}
       <Field name="jtbd_id" label="Which job does this belong to?" error={fe.jtbd_id}>
         <select
           id="jtbd_id"
@@ -198,7 +213,7 @@ export function PlaybookForm({
         className="rounded p-3 font-medium text-white disabled:opacity-50"
         style={{ background: 'var(--navy)' }}
       >
-        {pending ? 'Saving…' : 'Contribute this playbook'}
+        {pending ? 'Saving…' : draftId ? 'Save changes' : 'Contribute this playbook'}
       </button>
     </form>
   )
