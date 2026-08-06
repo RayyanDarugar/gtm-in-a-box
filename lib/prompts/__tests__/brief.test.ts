@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildBriefRequest, corpusHash, serializeCorpus } from '@/lib/prompts/brief'
+import { BRIEF_SYSTEM, buildBriefRequest, corpusHash, serializeCorpus } from '@/lib/prompts/brief'
 import type { Jtbd, Org, PlaybookWithRelations } from '@/lib/types'
 
 const jtbd: Jtbd = {
@@ -161,5 +161,34 @@ describe('buildBriefRequest', () => {
   it('sends the system prompt as a frozen string', () => {
     expect(typeof req.system).toBe('string')
     expect(req.system).toContain('cite')
+  })
+})
+
+describe('BRIEF_SYSTEM', () => {
+  it('interpolates nothing — it is the cache prefix', () => {
+    expect(BRIEF_SYSTEM).not.toContain('${')
+  })
+
+  it('names the new fields rather than the removed ones', () => {
+    expect(BRIEF_SYSTEM).toContain('situation')
+    expect(BRIEF_SYSTEM).toContain('first_moves')
+    expect(BRIEF_SYSTEM).not.toContain('what_it_is')
+    expect(BRIEF_SYSTEM).not.toContain('first_steps')
+  })
+
+  it('tells the model an empty playbook_id means general practice', () => {
+    expect(BRIEF_SYSTEM).toContain('playbook_id')
+  })
+
+  // Regression guard on the thing a prompt rewrite is most likely to break by
+  // accident: the corpus must stay the single cached breakpoint, with nothing
+  // org-specific ahead of it, or the prefix stops matching across orgs.
+  it('keeps one cache breakpoint, on the corpus, with nothing dynamic before it', () => {
+    const req = buildBriefRequest({ jtbd, playbooks: [pb()], org, contextDocs: [] })
+    const blocks = req.messages[0].content as { text: string; cache_control?: unknown }[]
+    const cached = blocks.filter((b) => b.cache_control !== undefined)
+    expect(cached).toHaveLength(1)
+    expect(blocks.indexOf(cached[0])).toBe(0)
+    expect(blocks[0].text).not.toContain(org.name)
   })
 })

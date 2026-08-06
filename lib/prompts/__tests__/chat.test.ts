@@ -39,6 +39,14 @@ describe('CHAT_SYSTEM', () => {
   it('specifies the inline citation marker format', () => {
     expect(CHAT_SYSTEM).toContain('[[pb:')
   })
+
+  it('does not tell the model to open with a coverage disclaimer', () => {
+    expect(CHAT_SYSTEM).not.toContain('first sentence')
+  })
+
+  it('permits general practice explicitly', () => {
+    expect(CHAT_SYSTEM.toLowerCase()).toContain('general practice')
+  })
 })
 
 describe('serializeChatCorpus', () => {
