@@ -170,8 +170,10 @@ create table chats (
   id         uuid primary key default gen_random_uuid(),
   org_id     uuid not null references orgs(id) on delete cascade,
   title      text,
+  created_by uuid references profiles(id) on delete set null,
   created_at timestamptz not null default now()
 );
+create index chats_created_by_idx on chats (created_by);
 
 create table messages (
   id         uuid primary key default gen_random_uuid(),

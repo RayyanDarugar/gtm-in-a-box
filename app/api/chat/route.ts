@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   if (!chatId) {
     const { data: created, error } = await supabase
       .from('chats')
-      .insert({ org_id: org.id, title: question.slice(0, 80) })
+      .insert({ org_id: org.id, title: question.slice(0, 80), created_by: user.id })
       .select('id')
       .single()
     if (error || !created) {

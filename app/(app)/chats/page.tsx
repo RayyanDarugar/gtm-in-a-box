@@ -1,13 +1,25 @@
 import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase/server'
+import { ScopeToggle } from '@/components/ScopeToggle'
+import { resolveScope } from '@/lib/view-scope'
 
-export default async function ChatsPage() {
+export default async function ChatsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ scope?: string }>
+}) {
+  const scope = resolveScope((await searchParams).scope)
   const supabase = await createServerClient()
 
-  const { data: chats, error } = await supabase
+  const { data: { user } } = await supabase.auth.getUser()
+
+  let query = supabase
     .from('chats')
     .select('id, title, created_at')
     .order('created_at', { ascending: false })
+  if (scope === 'mine' && user) query = query.eq('created_by', user.id)
+
+  const { data: chats, error } = await query
 
   return (
     <main className="mx-auto max-w-3xl p-8">
@@ -21,13 +33,19 @@ export default async function ChatsPage() {
         <Link href="/chats/new" className="text-sm underline">New chat →</Link>
       </header>
 
+      <div className="mb-6">
+        <ScopeToggle basePath="/chats" scope={scope} />
+      </div>
+
       {error && (
         <p className="text-[var(--ink-muted)]">Could not load your chats right now.</p>
       )}
 
       {!error && (chats ?? []).length === 0 && (
         <p className="text-[var(--ink-muted)]">
-          No chats yet. Ask something from any screen using the chat button.
+          {scope === 'mine'
+            ? 'You have not started a chat yet. Ask something from any screen using the chat button.'
+            : 'No chats yet. Ask something from any screen using the chat button.'}
         </p>
       )}
 

@@ -38,11 +38,13 @@ function mapTask(row: Record<string, unknown>): ProjectTaskView {
 }
 
 /** All projects for this org, active first. RLS scopes them. Throws. */
-export async function getProjects(db: SupabaseClient): Promise<ProjectWithTasks[]> {
-  const { data: projects, error } = await db
-    .from('projects')
-    .select('*')
-    .order('created_at', { ascending: false })
+export async function getProjects(
+  db: SupabaseClient,
+  opts: { createdBy?: string } = {},
+): Promise<ProjectWithTasks[]> {
+  let query = db.from('projects').select('*').order('created_at', { ascending: false })
+  if (opts.createdBy) query = query.eq('created_by', opts.createdBy)
+  const { data: projects, error } = await query
   if (error) throw new Error(`getProjects: ${error.message}`)
   if (!projects?.length) return []
 

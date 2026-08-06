@@ -1,13 +1,22 @@
 import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase/server'
 import { getProjects, type ProjectWithTasks } from '@/lib/retrieval/projects'
+import { ScopeToggle } from '@/components/ScopeToggle'
+import { resolveScope } from '@/lib/view-scope'
 
-export default async function ProjectsPage() {
+export default async function ProjectsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ scope?: string }>
+}) {
+  const scope = resolveScope((await searchParams).scope)
   const supabase = await createServerClient()
+
+  const { data: { user } } = await supabase.auth.getUser()
 
   let projects: ProjectWithTasks[]
   try {
-    projects = await getProjects(supabase)
+    projects = await getProjects(supabase, scope === 'mine' && user ? { createdBy: user.id } : {})
   } catch {
     return (
       <main className="mx-auto max-w-3xl p-8">
@@ -31,9 +40,15 @@ export default async function ProjectsPage() {
         <Link href="/projects/new" className="text-sm underline">New project →</Link>
       </header>
 
+      <div className="mb-6">
+        <ScopeToggle basePath="/projects" scope={scope} />
+      </div>
+
       {projects.length === 0 && (
         <p className="text-[var(--ink-muted)]">
-          No projects yet. Start one from a goal and we will suggest where to begin.
+          {scope === 'mine'
+            ? 'You have not started a project yet. Start one from a goal and we will suggest where to begin.'
+            : 'No projects yet. Start one from a goal and we will suggest where to begin.'}
         </p>
       )}
 
