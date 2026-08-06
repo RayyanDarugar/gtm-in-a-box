@@ -41,7 +41,11 @@ describe('CHAT_SYSTEM', () => {
   })
 
   it('does not tell the model to open with a coverage disclaimer', () => {
-    expect(CHAT_SYSTEM).not.toContain('first sentence')
+    // Whitespace-tolerant: the old wording wrapped "first" and "sentence"
+    // across a line break, so a literal `.toContain('first sentence')`
+    // would not have caught it.
+    expect(CHAT_SYSTEM).not.toMatch(/first\s+sentence/i)
+    expect(CHAT_SYSTEM).not.toContain('say so plainly')
   })
 
   it('permits general practice explicitly', () => {

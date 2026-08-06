@@ -178,6 +178,11 @@ describe('BRIEF_SYSTEM', () => {
 
   it('tells the model an empty playbook_id means general practice', () => {
     expect(BRIEF_SYSTEM).toContain('playbook_id')
+    // Whitespace-tolerant: check the rule's substance, not just that the
+    // field name appears somewhere — this fails if rule 3's empty-string
+    // instruction is reworded or dropped, even though `playbook_id` still
+    // shows up elsewhere in the prompt.
+    expect(BRIEF_SYSTEM).toMatch(/use an empty string[\s\S]*when the point is general practice/i)
   })
 
   // Regression guard on the thing a prompt rewrite is most likely to break by
