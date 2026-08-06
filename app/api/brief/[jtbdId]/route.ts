@@ -132,9 +132,16 @@ export async function POST(
 
   // Exactly what serializeCorpus injected — it filters to published, so
   // anything else was never in the model's context and cannot be a real
-  // citation.
-  const injectedIds = playbooks.filter((p) => p.status === 'published').map((p) => p.id)
-  const brief = sanitizeBriefCitations(parsed.data, injectedIds)
+  // citation or a real person to name in who_to_talk_to.
+  const injectedPlaybooks = playbooks.filter((p) => p.status === 'published')
+  const injectedIds = injectedPlaybooks.map((p) => p.id)
+  const injectedContributors = injectedPlaybooks
+    .map((p) => p.contributor?.name)
+    .filter((name): name is string => Boolean(name))
+  const brief = sanitizeBriefCitations(parsed.data, {
+    playbookIds: injectedIds,
+    contributorNames: injectedContributors,
+  })
 
   await supabase.from('briefs').upsert(
     {
