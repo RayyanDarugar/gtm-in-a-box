@@ -79,11 +79,17 @@ export default async function ContributePage() {
   }
 
   let myReviews: Record<string, MyToolReview | undefined> = {}
+  // Tracked separately from `myReviews` staying `{}`, because that same
+  // empty shape is also the correct, successful result for a founder with no
+  // reviews yet — collapsing "the query failed" into it would render a form
+  // that looks fully able to pre-fill an edit but silently isn't. See the
+  // notice rendered next to ToolReviewForm below.
+  let myReviewsFailed = false
   if (user) {
     try {
       myReviews = await getMyToolReviews(supabase, user.id)
     } catch {
-      // The tool form still renders; it just can't pre-fill an existing review.
+      myReviewsFailed = true
     }
   }
 
@@ -154,6 +160,14 @@ export default async function ContributePage() {
           className="rounded-lg border p-6"
           style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
         >
+          {myReviewsFailed && (
+            <p className="mb-5 text-sm text-[var(--ink-muted)]">
+              Could not load your existing reviews right now, so this form can&apos;t tell which
+              tools you&apos;ve already reviewed or fill in what you wrote. Refresh the page
+              before editing one — reviewing a tool you&apos;ve already reviewed will otherwise be
+              refused rather than risk overwriting it blank.
+            </p>
+          )}
           <ToolReviewForm tools={tools} myReviews={myReviews} />
         </div>
       </section>
