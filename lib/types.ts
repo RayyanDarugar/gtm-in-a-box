@@ -110,6 +110,34 @@ export interface PlaybookWithRelations extends Playbook {
   motions: MotionSlug[]
 }
 
+export interface Tool {
+  id: string
+  name: string
+  normalized_name: string
+  link: string | null
+  category: string
+  created_at: string
+}
+
+export interface ToolReview {
+  id: string
+  tool_id: string
+  contributor: Contributor | null
+  rating: number
+  use_case: string | null
+  good_for: string | null
+  bad_for: string | null
+  tips_and_tricks: string | null
+  created_at: string
+}
+
+/** A tool joined with its reviews and the rating stats derived from them. */
+export interface ToolWithReviews extends Tool {
+  reviews: ToolReview[]
+  avgRating: number | null
+  reviewCount: number
+}
+
 export interface Org {
   id: string
   name: string

@@ -134,6 +134,36 @@ create index playbooks_created_by_idx on playbooks (created_by);
 -- contributors keep a null profile_id and are never auto-matched by name.
 alter table contributors add column profile_id uuid unique references profiles(id) on delete set null;
 
+-- Hive-wide GTM tool directory. Global like contributors/playbooks, not
+-- org-scoped: the point is founders across orgs sharing what they've used.
+create table tools (
+  id              uuid primary key default gen_random_uuid(),
+  name            text not null,
+  normalized_name text unique not null,
+  link            text,
+  category        text not null,
+  created_by      uuid references profiles(id) on delete set null,
+  created_at      timestamptz not null default now()
+);
+create index tools_category_idx on tools (category);
+
+-- Reviews are the actual knowledge — a tool with no reviews is just a name.
+-- Many reviews per tool are expected and intentional.
+create table tool_reviews (
+  id              uuid primary key default gen_random_uuid(),
+  tool_id         uuid not null references tools(id) on delete cascade,
+  contributor_id  uuid references contributors(id),
+  created_by      uuid references profiles(id) on delete set null,
+  rating          numeric(2,1) not null
+                    check (rating >= 0.5 and rating <= 5 and mod(rating * 2, 1) = 0),
+  use_case        text,
+  good_for        text,
+  bad_for         text,
+  tips_and_tricks text,
+  created_at      timestamptz not null default now()
+);
+create index tool_reviews_tool_idx on tool_reviews (tool_id, created_at desc);
+
 create table org_context_docs (
   id             uuid primary key default gen_random_uuid(),
   org_id         uuid not null references orgs(id) on delete cascade,
@@ -253,12 +283,16 @@ alter table contributors     enable row level security;
 alter table playbooks        enable row level security;
 alter table playbook_motions enable row level security;
 alter table assets           enable row level security;
+alter table tools            enable row level security;
+alter table tool_reviews     enable row level security;
 
 create policy kb_read on jtbd for select to authenticated using (status = 'published' or proposed_by = auth.uid());
 create policy kb_read on motions          for select to authenticated using (true);
 create policy kb_read on companies        for select to authenticated using (true);
 create policy kb_read on contributors     for select to authenticated using (true);
 create policy kb_read on playbooks        for select to authenticated using (status = 'published');
+create policy kb_read on tools            for select to authenticated using (true);
+create policy kb_read on tool_reviews     for select to authenticated using (true);
 -- Assets carry URLs and labels the model pulled out of a founder's document,
 -- and ingestion is the first thing to attach them to rows that are not
 -- public. Scope the read to the playbooks the caller can already see: the
@@ -401,6 +435,18 @@ create policy contribute_assets_delete on assets for delete to authenticated
       select id from playbooks where source = 'in_app' and created_by = auth.uid()
     )
   );
+
+create policy contribute_tool on tools for insert to authenticated
+  with check (created_by = auth.uid());
+
+-- Mirrors contribute_playbook_delete: lets a failed tool+review submission
+-- roll back the tool it just created instead of leaving an orphan with zero
+-- reviews sitting in the directory.
+create policy contribute_tool_delete on tools for delete to authenticated
+  using (created_by = auth.uid());
+
+create policy contribute_tool_review on tool_reviews for insert to authenticated
+  with check (created_by = auth.uid());
 
 create policy contribute_contributor on contributors for insert to authenticated
   with check (profile_id = auth.uid());
