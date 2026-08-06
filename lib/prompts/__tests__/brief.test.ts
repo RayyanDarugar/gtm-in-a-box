@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BRIEF_SYSTEM, buildBriefRequest, corpusHash, serializeCorpus } from '@/lib/prompts/brief'
+import { BRIEF_SYSTEM, buildBriefRequest, corpusHash, profileHash, serializeCorpus } from '@/lib/prompts/brief'
 import type { Jtbd, Org, PlaybookWithRelations } from '@/lib/types'
 
 const jtbd: Jtbd = {
@@ -120,6 +120,21 @@ describe('corpusHash', () => {
       pb({ id: 'pb-bad', status: 'needs_review' }),
     ])
     expect(withQuarantined).toBe(published)
+  })
+})
+
+describe('profileHash', () => {
+  // Regression guard: `/team` lets any member rename the company at any
+  // time, and `serializeOrg` puts `org.name` straight into the prompt
+  // (both the brief and suggestions prompts). If the hash stops covering
+  // `name`, a rename stops invalidating cached briefs/suggestions — this
+  // must fail if that coverage is ever reverted.
+  it('changes when only org.name differs', () => {
+    expect(profileHash(org, [])).not.toBe(profileHash({ ...org, name: 'Renamed Co' }, []))
+  })
+
+  it('is stable across calls for the same org and context docs', () => {
+    expect(profileHash(org, ['doc one'])).toBe(profileHash(org, ['doc one']))
   })
 })
 

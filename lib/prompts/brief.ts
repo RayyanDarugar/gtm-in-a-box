@@ -167,6 +167,7 @@ export function corpusHash(jtbd: Jtbd, playbooks: PlaybookWithRelations[]): stri
  */
 export function profileHash(org: Org, contextDocs: string[]): string {
   const canonical = [
+    org.name,
     org.description ?? '',
     org.problem_solved ?? '',
     org.icp ?? '',
