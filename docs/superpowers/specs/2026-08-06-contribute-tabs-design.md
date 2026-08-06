@@ -60,7 +60,8 @@ Two things the delete must get right, both learned on this codebase already:
 ## Inbound links that move with it
 
 - `app/(app)/tools/page.tsx` links to `/contribute#tools` in two places. Both become `/contribute/tools`, and the `id="tools"` / `scroll-mt-6` anchor on the section stops being needed.
-- `submitToolReview` revalidates `/contribute`. It now needs `/contribute/tools`.
+- **`submitToolReview` should revalidate the page hosting its own form, and currently revalidates neither.** It revalidates `/tools` only. That is a small pre-existing gap rather than something the split creates: after submitting, the form's `myReviews` prop is stale until something else refreshes the page, so an immediate second submission finds no pre-fill, emits no hidden review id, and is refused by the server guard — safe, but confusing. Add `/contribute/tools` while moving the form there.
+- **`discardDraft`'s `revalidatePath('/contribute')` stays as it is.** Drafts live on the playbook page, which keeps that path.
 - **The sidebar needs no change.** `Sidebar`'s `on()` is `pathname === href || pathname.startsWith(`${href}/`)`, so all three tabs already highlight "Contribute".
 
 ## Out of scope
