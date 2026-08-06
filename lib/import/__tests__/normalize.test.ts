@@ -103,6 +103,12 @@ describe('extractAssets', () => {
     expect(extractAssets(null)).toEqual([])
     expect(extractAssets('n/a')).toEqual([])
   })
+
+  it('recognizes a bare notion.so short link with no scheme', () => {
+    const assets = extractAssets('notion.so/acme/GTM-Playbook-abc123')
+    expect(assets).toHaveLength(1)
+    expect(assets[0].url).toBe('https://notion.so/acme/GTM-Playbook-abc123')
+  })
 })
 
 describe('slugify', () => {
@@ -121,8 +127,28 @@ describe('hasPlaceholder', () => {
     expect(hasPlaceholder(['fine', '[NEED FROM RAYYAN] fix this', null])).toBe(true)
   })
 
+  it('detects a bare [NEED] marker with no description', () => {
+    expect(hasPlaceholder(['fine', '[NEED]', null])).toBe(true)
+  })
+
+  it('detects a [NEED] marker followed by a description, as used in the live sheet', () => {
+    expect(
+      hasPlaceholder([
+        'fine',
+        '[NEED] Call recordings interview brief docs question sets',
+        null,
+      ]),
+    ).toBe(true)
+  })
+
   it('returns false for a clean row', () => {
     expect(hasPlaceholder(['fine', 'also fine', null])).toBe(false)
+  })
+
+  it('does not flag unrelated prose that happens to contain the word "need"', () => {
+    expect(
+      hasPlaceholder(['fine', 'We need to follow up with the customer next week.', null]),
+    ).toBe(false)
   })
 })
 
