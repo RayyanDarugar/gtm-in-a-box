@@ -6,12 +6,13 @@ export default async function ContributeToolsPage() {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
 
-  // A failing tool-list query must not take down the rest of the page.
+  // A failing tool-list query must not 500 this tab — the form below still
+  // renders, its picker just offering "add a new tool" instead of the full list.
   let tools: ToolOption[] = []
   try {
     tools = await getToolOptions(supabase)
   } catch {
-    // The tool form still renders; its picker just offers "add a new tool" only.
+    // Falls through to the empty `tools` above.
   }
 
   let myReviews: Record<string, MyToolReview | undefined> = {}
@@ -31,9 +32,6 @@ export default async function ContributeToolsPage() {
 
   return (
     <section>
-      <h2 className="mb-1 font-[family-name:var(--font-space-mono)] text-sm uppercase tracking-wide text-[var(--ink-muted)]">
-        Contribute a tool
-      </h2>
       <p className="mb-5 text-[var(--ink-muted)]">
         Used something worth knowing about? Rate it, or add your take to a tool that&apos;s
         already in the directory.
