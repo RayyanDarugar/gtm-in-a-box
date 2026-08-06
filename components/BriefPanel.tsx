@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { Brief } from '@/lib/prompts/schemas'
+import { Markdown } from './Markdown'
 
 export function BriefPanel({ jtbdId, orgName }: { jtbdId: string; orgName: string }) {
   const [brief, setBrief] = useState<Brief | null>(null)
@@ -67,7 +68,7 @@ export function BriefPanel({ jtbdId, orgName }: { jtbdId: string; orgName: strin
 
       {brief && (
         <div className="mt-4 flex flex-col gap-5">
-          <p>{brief.situation}</p>
+          <Markdown text={brief.situation} />
 
           <div>
             <h3 className="font-semibold">First moves</h3>

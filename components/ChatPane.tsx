@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { CitedText } from './CitedText'
+import { Markdown } from './Markdown'
 import type { Turn } from '@/lib/chat-turn'
 
 export type { Turn }
@@ -123,7 +123,7 @@ export function ChatPane({
             </div>
             {t.role === 'assistant' ? (
               t.content ? (
-                <CitedText text={t.content} validIds={t.validIds} slugById={t.slugById} />
+                <Markdown text={t.content} validIds={t.validIds} slugById={t.slugById} />
               ) : (
                 <span className="text-[var(--ink-muted)]">Reading the hive…</span>
               )
