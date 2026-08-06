@@ -53,7 +53,7 @@
 - `app/(app)/contribute/page.tsx` — mount `IngestPanel` and `DraftList`
 - `package.json` — `unpdf`
 
-**No migration.** This phase adds no columns and no tables. `org_context_docs` and `playbooks.status` already exist.
+**One migration, added after Task 6 — see Task 7.** This phase adds no columns and no tables; `org_context_docs` and `playbooks.status` already exist. But the RLS policies do not permit what this phase does with them, and that was not discovered until Task 6. The original claim of "no migration" in this plan was wrong.
 
 ---
 
@@ -1361,6 +1361,123 @@ and a draft with one left stays out of every prompt.
 Ownership is checked explicitly rather than left to RLS, and a draft that is
 not yours reads as not found so the endpoint does not confirm it exists."
 ```
+
+---
+
+## Task 7: Let RLS permit what this phase does
+
+**Files:**
+- Create: `supabase/migrations/2026-08-06-ingest-drafts-rls.sql`
+- Modify: `supabase/schema.sql`, `app/(app)/contribute/actions.ts`, `app/(app)/contribute/draft/[id]/page.tsx`, `components/DraftList.tsx`
+
+**Interfaces:**
+- Consumes: everything Tasks 4 and 6 built.
+- Produces: no new exports.
+
+**Why this task exists.** The plan asserted this phase needed no migration. That was wrong, and Task 6 found it. As the schema stands:
+
+- `contribute_playbook` (INSERT) has `with check (… and status = 'published' …)`, so **every `needs_review` insert from `/api/ingest/save` is silently rejected** against a real database. No test catches it, because the suite never touches Postgres.
+- `kb_read on playbooks` (SELECT) is `using (status = 'published')`, so a draft is **invisible to the person who created it**.
+- There is **no UPDATE policy on `playbooks` at all**, so finishing a draft cannot write.
+- There are **no DELETE policies on `playbook_motions` or `assets`**, so a draft's motions and assets cannot be replaced on save.
+
+Task 6 worked around the read and write paths with the service-role client, which bypasses RLS entirely and leaves its own ownership check as the only barrier between one founder and another's drafts. Rayyan ruled that RLS should stay load-bearing instead. This task adds the policies and takes the service client back out.
+
+- [ ] **Step 1: Write the migration**
+
+Create `supabase/migrations/2026-08-06-ingest-drafts-rls.sql`:
+
+```sql
+-- Ingestion writes playbooks as needs_review so an unfinished draft cannot
+-- reach a prompt. The contribute policies predate that idea and assume every
+-- in-app playbook is born published, so as written they reject the insert,
+-- hide the row from its own author, and offer no way to finish it. These four
+-- changes let a founder create, read, finish, and re-file their own drafts —
+-- and nobody else's.
+
+-- 1. Inserting a draft. Widened from status = 'published' only.
+drop policy if exists contribute_playbook on playbooks;
+create policy contribute_playbook on playbooks for insert to authenticated
+  with check (
+    source = 'in_app'
+    and status in ('published', 'needs_review')
+    and source_hash is null
+    and created_by = auth.uid()
+  );
+
+-- 2. Reading your own drafts. Additive: kb_read still exposes every published
+--    playbook to everyone, and Postgres ORs permissive policies together, so
+--    this widens visibility to your own drafts and nothing else.
+drop policy if exists own_drafts_read on playbooks;
+create policy own_drafts_read on playbooks for select to authenticated
+  using (status = 'needs_review' and created_by = auth.uid());
+
+-- 3. Finishing a draft. `using` restricts this to drafts you created, so a
+--    published playbook cannot be edited through this path; `with check`
+--    governs what the row may become, and pinning created_by there stops the
+--    row being handed to someone else on the way out.
+drop policy if exists contribute_playbook_update on playbooks;
+create policy contribute_playbook_update on playbooks for update to authenticated
+  using (source = 'in_app' and status = 'needs_review' and created_by = auth.uid())
+  with check (source = 'in_app' and source_hash is null and created_by = auth.uid());
+
+-- 4. Replacing a draft's motions and assets on save. The subqueries read
+--    playbooks under the caller's own RLS, so policy 2 is what makes a draft
+--    reachable here at all.
+drop policy if exists contribute_playbook_motions_delete on playbook_motions;
+create policy contribute_playbook_motions_delete on playbook_motions for delete to authenticated
+  using (
+    playbook_id in (
+      select id from playbooks where source = 'in_app' and created_by = auth.uid()
+    )
+  );
+
+drop policy if exists contribute_assets_delete on assets;
+create policy contribute_assets_delete on assets for delete to authenticated
+  using (
+    playbook_id in (
+      select id from playbooks where source = 'in_app' and created_by = auth.uid()
+    )
+  );
+```
+
+- [ ] **Step 2: Mirror the policies into `schema.sql`**
+
+Apply the same four changes to `supabase/schema.sql` so a fresh database matches. Replace the existing `contribute_playbook` policy in place rather than appending a second definition, and add the four new policies beside the contribute policies they belong with — not at the end of the file. Omit every `drop policy if exists` line: `schema.sql` builds a fresh database where there is nothing to drop.
+
+- [ ] **Step 3: Take the service client back out**
+
+In `app/(app)/contribute/actions.ts`, `app/(app)/contribute/draft/[id]/page.tsx`, and `components/DraftList.tsx`, replace the service-role client with the request-scoped `createServerClient()` on every path Task 6 introduced it for.
+
+**Keep the explicit `created_by` ownership check.** It is now defence in depth rather than the only defence, and it is also what lets the action return a deliberate "not found" for a draft that is not yours. Removing it would make the failure mode a silent zero-row update instead of an honest error.
+
+Do not touch `createServiceClient` usages that predate this branch — `submitPlaybook` and the category-proposal paths use it for their own reasons. Check `git log -p` for the line if you are unsure whether a usage is yours.
+
+- [ ] **Step 4: Full suite, typecheck, build**
+
+Run: `npm test && npx tsc --noEmit && npm run build`
+Expected: PASS, no type errors, `/contribute/draft/[id]` still listed.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add supabase/migrations/2026-08-06-ingest-drafts-rls.sql supabase/schema.sql \
+  "app/(app)/contribute/actions.ts" "app/(app)/contribute/draft/[id]/page.tsx" \
+  components/DraftList.tsx
+git commit -m "fix: let RLS permit the drafts this phase creates
+
+The contribute policies predate needs_review and assume every in-app playbook
+is born published, so they rejected the insert outright, hid the row from its
+own author, and offered no way to finish it — a failure invisible to the test
+suite, which never touches Postgres.
+
+Four policies: insert your own draft, read your own draft, update your own
+draft, and replace its motions and assets. The service-role client Task 6
+reached for comes back out, so ownership is enforced by the database again
+rather than by application code alone."
+```
+
+**Note for the operator:** `supabase/migrations/2026-08-06-ingest-drafts-rls.sql` must be applied by Rayyan before ingestion works at all. Until it is, saving a draft fails silently. Flag it the moment the file exists.
 
 ---
 
