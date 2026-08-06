@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState } from 'react'
-import { deleteContextDoc, type ContextActionState } from '@/app/(app)/contribute/context/actions'
+import { deleteContextDoc, type ContextActionState } from '@/app/(app)/contribute/(tabs)/context/actions'
 
 /**
  * Two-step remove control for one filed context document.
