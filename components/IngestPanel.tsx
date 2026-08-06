@@ -32,7 +32,10 @@ export function IngestPanel({ titleBySlug }: { titleBySlug: Record<string, strin
   // double click cannot start two overlapping requests.
   const inFlight = useRef(false)
 
-  const fileChosen = file !== null
+  // A zero-byte file (e.g. an accidental empty selection) mirrors the
+  // server's own condition (`file.size > 0`) so a real typed answer is never
+  // silently dropped in favour of a file that has nothing in it.
+  const fileChosen = file !== null && file.size > 0
 
   function chooseDestination(next: Destination) {
     setDestination(next)
@@ -59,8 +62,11 @@ export function IngestPanel({ titleBySlug }: { titleBySlug: Record<string, strin
 
     // A chosen file wins over pasted text — the server resolves it the same
     // way, so this just keeps the UI honest about which one will be read.
+    // `fileChosen` already excludes a zero-byte file, so an empty selection
+    // falls through to the typed text instead of tripping the server's
+    // "Nothing to read here" with text that was sitting right there.
     const form = new FormData()
-    if (file) {
+    if (fileChosen && file) {
       form.set('file', file)
     } else {
       form.set('text', text)

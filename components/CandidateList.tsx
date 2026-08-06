@@ -84,28 +84,40 @@ export function CandidateList({
     }
   }
 
-  if (result) {
-    const complete = result.saved === result.total
-    // A short save (saved < total) means some inserts failed server-side —
-    // resubmitting the same batch would duplicate the ones that already
-    // landed, since /api/ingest/save has no idempotency key. So this is
-    // terminal either way: report plainly what happened rather than
-    // offering a retry that could double-write.
-    const message = complete
-      ? `Saved ${result.saved} draft${result.saved === 1 ? '' : 's'}.`
-      : `Saved ${result.saved} of ${result.total} draft${result.total === 1 ? '' : 's'}. ` +
-        'The rest could not be saved — try uploading the document again to re-extract them.'
-    return complete ? (
-      <SuccessBanner message={message} />
-    ) : (
-      <p role="status" className="rounded-lg border-2 p-6" style={{ borderColor: 'var(--border)' }}>
-        {message}
-      </p>
+  // A full save (saved === total) is terminal and clean — swap the whole
+  // list for a confirmation, matching PlaybookForm's own success treatment.
+  if (result && result.saved === result.total) {
+    return (
+      <SuccessBanner
+        message={`Saved ${result.saved} draft${result.saved === 1 ? '' : 's'}.`}
+      />
     )
   }
 
+  // A short save (saved < total) means some inserts failed server-side.
+  // Resubmitting the same batch would duplicate the ones that already
+  // landed, since /api/ingest/save has no idempotency key and the client has
+  // no way to tell which candidate failed — so retry is never offered here.
+  // But the extracted candidates are still sitting in `candidates`, and the
+  // only alternative recovery is a full, paid re-extraction of a document
+  // the browser already read once. So the list stays on screen, read-only,
+  // so the founder can see what was found and copy anything they need.
+  const partial = result !== null && result.saved < result.total
+
   return (
     <div className="flex flex-col gap-5">
+      {partial && (
+        <p
+          role="status"
+          className="rounded-lg border-2 p-4 text-sm"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          {`Saved ${result.saved} of ${result.total} draft${result.total === 1 ? '' : 's'} — the rest were not saved. `}
+          Retrying isn&apos;t offered here, since it could duplicate the ones that already saved.
+          Everything that was extracted is still listed below.
+        </p>
+      )}
+
       <ul className="flex flex-col gap-3">
         {candidates.map((c, i) => {
           const markers = markerCount(c)
@@ -119,10 +131,11 @@ export function CandidateList({
                 <input
                   type="checkbox"
                   checked={checked[i]}
+                  disabled={partial}
                   onChange={() =>
                     setChecked((prev) => prev.map((v, j) => (j === i ? !v : v)))
                   }
-                  className="mt-1"
+                  className="mt-1 disabled:opacity-50"
                 />
                 <span className="flex flex-col gap-1">
                   <span className="font-semibold">{c.summary}</span>
@@ -146,13 +159,15 @@ export function CandidateList({
       <button
         type="button"
         onClick={() => void handleSave()}
-        disabled={pending || selectedCount === 0}
+        disabled={pending || selectedCount === 0 || partial}
         className="rounded p-3 font-medium text-white disabled:opacity-50"
         style={{ background: 'var(--navy)' }}
       >
-        {pending
-          ? 'Saving…'
-          : `Save ${selectedCount} draft${selectedCount === 1 ? '' : 's'}`}
+        {partial
+          ? 'Saving disabled — see the note above'
+          : pending
+            ? 'Saving…'
+            : `Save ${selectedCount} draft${selectedCount === 1 ? '' : 's'}`}
       </button>
     </div>
   )
