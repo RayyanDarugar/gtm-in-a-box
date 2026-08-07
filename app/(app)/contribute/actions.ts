@@ -3,9 +3,15 @@
 import { revalidatePath } from 'next/cache'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
-import { deleteOrphanedPlaybook, resolveContributorId } from '@/lib/contribute/contributor'
-import { parsePlaybookForm, preparePlaybook } from '@/lib/contribute/playbook-form'
+import { resolveContributorId } from '@/lib/contribute/contributor'
+import { parsePlaybookForm } from '@/lib/contribute/playbook-form'
 import { parseCategoryForm, prepareProposal } from '@/lib/contribute/category-form'
+import {
+  DRAFT_NOT_FOUND,
+  computePlaybookStatus,
+  createPlaybook,
+  updatePlaybook,
+} from '@/lib/contribute/write'
 import {
   NEW_TOOL_VALUE,
   mayUpsertToolReview,
@@ -13,13 +19,7 @@ import {
   prepareNewTool,
   prepareToolReview,
 } from '@/lib/contribute/tool-form'
-import { hasPlaceholder, normalizeConfidence } from '@/lib/import/normalize'
 import { submittedValues, type FormValues } from '@/lib/form-values'
-import type { PlaybookStatus } from '@/lib/types'
-
-/** Same generic message for "no such draft" and "not yours" — see
- *  updateDraftPlaybook and discardDraft. */
-const DRAFT_NOT_FOUND = 'Could not find that draft.'
 
 export type ActionState = {
   error?: string
@@ -54,80 +54,26 @@ export async function submitPlaybook(
       .maybeSingle()
     if (!profile) return { error: 'Your session expired. Sign in and try again.', values }
 
-    const { data: org } = await supabase
-      .from('orgs').select('slug').eq('id', profile.org_id).maybeSingle()
-
-    // company_slug is a foreign key into the imported companies directory —
-    // a founder's own org slug is provisioned independently at sign-up and
-    // essentially never matches a row there. Forcing it in would violate the
-    // FK for every real contribution, so only set it when a match genuinely
-    // exists.
-    let companySlug: string | null = null
-    if (org?.slug) {
-      const { data: company } = await supabase
-        .from('companies')
-        .select('slug')
-        .eq('slug', org.slug)
-        .maybeSingle()
-      companySlug = (company?.slug as string | undefined) ?? null
-    }
-
     // Sign-up stores '' rather than null when the optional name field is
     // skipped, so fall back to email whenever the trimmed name is empty —
     // not merely when it is null — or the contribution renders as "Unknown".
     const trimmedName = (profile.full_name as string | null)?.trim()
     const displayName = trimmedName && trimmedName.length > 0 ? trimmedName : (profile.email as string)
-    const contributorId = await resolveContributorId(supabase, user.id, displayName, user.email ?? null)
 
-    // The category must exist AND be published — a proposal is not a valid home.
-    const { data: jtbd } = await supabase
-      .from('jtbd')
-      .select('id')
-      .eq('id', parsed.value.jtbd_id)
-      .eq('status', 'published')
-      .maybeSingle()
-    if (!jtbd) return { error: 'That category is no longer available. Pick another.', values }
-
-    const prepared = preparePlaybook(
+    // A typed contribution publishes on submit, exactly as before. The status
+    // is decided here and passed in; createPlaybook never derives it.
+    const written = await createPlaybook(
+      supabase,
+      {
+        profileId: user.id,
+        orgId: profile.org_id as string,
+        displayName,
+        email: user.email ?? null,
+      },
       parsed.value,
-      jtbd.id as string,
-      contributorId,
-      companySlug,
-      user.id,
+      'published',
     )
-
-    const { data: inserted, error: insertErr } = await supabase
-      .from('playbooks')
-      .insert(prepared.row)
-      .select('id')
-      .single()
-    if (insertErr || !inserted) {
-      return { error: 'Could not save your playbook. Try again.', values }
-    }
-    const playbookId = inserted.id as string
-
-    // The playbook, its motions, and its assets are three separate inserts.
-    // The playbook is published and visible the moment it lands, and there
-    // is no UPDATE/DELETE-by-owner UI path to repair it — so if either child
-    // insert fails, delete the parent (children cascade) rather than leave a
-    // half-written row a user could only duplicate by retrying.
-    if (prepared.motions.length) {
-      const { error } = await supabase
-        .from('playbook_motions')
-        .insert(prepared.motions.map((m) => ({ playbook_id: playbookId, motion_slug: m })))
-      if (error) {
-        return { error: (await deleteOrphanedPlaybook(supabase, playbookId)).error, values }
-      }
-    }
-
-    if (prepared.assets.length) {
-      const { error } = await supabase
-        .from('assets')
-        .insert(prepared.assets.map((a) => ({ playbook_id: playbookId, ...a })))
-      if (error) {
-        return { error: (await deleteOrphanedPlaybook(supabase, playbookId)).error, values }
-      }
-    }
+    if (!written.ok) return { error: written.error, values }
 
     // No `values` on the success path — the form is replaced by the success
     // banner, and echoing them back would pre-fill the next contribution.
@@ -180,151 +126,37 @@ export async function updateDraftPlaybook(
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'Your session expired. Sign in and try again.', values }
 
-    const { data: draft } = await supabase
-      .from('playbooks')
-      .select('id, created_by, status, contributor_id, company_slug')
-      .eq('id', draftId)
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('org_id, full_name, email')
+      .eq('id', user.id)
       .maybeSingle()
-    if (!draft || draft.status !== 'needs_review' || draft.created_by !== user.id) {
-      return { error: DRAFT_NOT_FOUND, values }
-    }
+    if (!profile) return { error: 'Your session expired. Sign in and try again.', values }
 
-    // The category must exist AND be published — mirrors submitPlaybook.
-    const { data: jtbd } = await supabase
-      .from('jtbd')
-      .select('id')
-      .eq('id', parsed.value.jtbd_id)
-      .eq('status', 'published')
-      .maybeSingle()
-    if (!jtbd) return { error: 'That category is no longer available. Pick another.', values }
+    // Status is recomputed from what is on the form now, exactly as before —
+    // a placeholder left in any free-text field, or a confidence
+    // normalizeConfidence flags, keeps the draft in needs_review. Clearing
+    // the markers is what publishes it. That decision is made HERE and passed
+    // in: updatePlaybook never derives it, so the MCP update tool can stay
+    // unable to publish. See computePlaybookStatus.
+    const { status, normalized } = computePlaybookStatus(parsed.value)
 
-    // Status is recomputed from what is on the form now, exactly the way
-    // candidateToRow computes it for a fresh extraction: a placeholder left
-    // in any free-text field, or a confidence normalizeConfidence itself
-    // flags, keeps the draft in needs_review. Unlike ingestion,
-    // confidenceMissing is NOT imported here — a blank confidence is not
-    // itself disqualifying. The extraction prompt requires the model to
-    // always write a marker into that field, so an empty one there means
-    // the model skipped the rule; a founder leaving the dropdown on "Not
-    // sure yet" is a legible, deliberate state instead.
-    //
-    // The <select> submits the Confidence enum's own key ("validated_once"),
-    // but normalizeConfidence was written to parse prose — a spreadsheet
-    // cell or an LLM's free-text answer — and only recognizes the
-    // space-separated phrasing ("validated once"). Swap the underscore for
-    // a space first, so a real pick round-trips through exactly as
-    // candidateToRow's does rather than reading as unrecognized text.
-    const confidenceText = parsed.value.confidence
-      ? parsed.value.confidence.replace(/_/g, ' ')
-      : null
-    const confidence = normalizeConfidence(confidenceText)
-    // Same fourteen values candidateToRow checks for a fresh extraction,
-    // assets_raw included: the draft page rejoins a draft's saved asset rows
-    // back into this same textarea (see the draft page's assetsText), so a
-    // marker sitting in an asset's label round-trips onto the form and is
-    // exactly as editable, and exactly as publish-blocking, as one in any
-    // other field. Dropping it here once let a draft publish with a literal
-    // "[NEED …]" string as a real, rendered asset — see DraftList's own
-    // markerCount, which counts the same fourteen-field question ("is there
-    // a marker anywhere the founder can see") over what a saved row can
-    // expose: its thirteen columns plus its assets' labels.
-    const freeText = [
-      parsed.value.one_sentence,
-      parsed.value.what_we_tried,
-      parsed.value.use_when,
-      parsed.value.do_not_use_when,
-      parsed.value.desired_outcome,
-      parsed.value.progress_signals,
-      parsed.value.inputs_required,
-      parsed.value.outputs_produced,
-      parsed.value.what_worked,
-      parsed.value.what_did_not_work,
-      parsed.value.evidence,
-      parsed.value.customization,
-      parsed.value.open_questions,
-      parsed.value.assets_raw,
-    ]
-    const needsReview = confidence.needsReview || hasPlaceholder(freeText)
-    const status: PlaybookStatus = needsReview ? 'needs_review' : 'published'
+    const trimmedName = (profile.full_name as string | null)?.trim()
+    const displayName = trimmedName && trimmedName.length > 0 ? trimmedName : (profile.email as string)
 
-    const prepared = preparePlaybook(
-      { ...parsed.value, confidence: confidence.value },
-      jtbd.id as string,
-      draft.contributor_id as string | null,
-      draft.company_slug as string | null,
-      user.id,
+    const written = await updatePlaybook(
+      supabase,
+      {
+        profileId: user.id,
+        orgId: profile.org_id as string,
+        displayName,
+        email: user.email ?? null,
+      },
+      draftId,
+      normalized,
       status,
     )
-
-    // `.select('id')` plus a length check on every write below, not just an
-    // `error` check: under RLS a statement matching zero rows is a
-    // *success* with zero rows affected, not an error. discardDraft and
-    // deleteOrphanedPlaybook already document why the result has to be
-    // inspected rather than trusted — this update was the one place in the
-    // file that didn't. Concretely: a draft open in two tabs, discarded in
-    // one, then saved in the other. The ownership read above already
-    // returned a row, so the exists/needs_review/created_by check passed —
-    // but by the time this UPDATE runs the row is gone, `updateErr` is still
-    // null, and without this check the action would report "Thanks — your
-    // playbook is live in the library" about a row that no longer exists.
-    const { data: updated, error: updateErr } = await supabase
-      .from('playbooks')
-      .update({ ...prepared.row, updated_at: new Date().toISOString() })
-      .eq('id', draftId)
-      .select('id')
-    if (updateErr) return { error: 'Could not save your changes. Try again.', values }
-    // Same failure the ownership check above exists to catch, just a moment
-    // later — report it the same way.
-    if (updated?.length !== 1) return { error: DRAFT_NOT_FOUND, values }
-
-    // Replace children outright rather than diff them — delete then
-    // reinsert, same as the sheet importer, so the stored set always
-    // matches exactly what the form just submitted. `.select('id')` here
-    // too, for the same reason as the update above — but unlike it, an empty
-    // result is not itself suspicious: a draft with no motions or no assets
-    // is common and legitimate, so there is no fixed count to assert against.
-    // The update's own check just above is what already rules out the row
-    // having disappeared out from under these two.
-    const { error: dmErr } = await supabase
-      .from('playbook_motions')
-      .delete()
-      .eq('playbook_id', draftId)
-      .select('id')
-    const { error: daErr } = await supabase
-      .from('assets')
-      .delete()
-      .eq('playbook_id', draftId)
-      .select('id')
-    if (dmErr || daErr) {
-      return {
-        error: 'Your changes were saved, but the motions and assets could not be refreshed. Try again.',
-        values,
-      }
-    }
-
-    if (prepared.motions.length) {
-      const { error } = await supabase
-        .from('playbook_motions')
-        .insert(prepared.motions.map((m) => ({ playbook_id: draftId, motion_slug: m })))
-      if (error) {
-        return {
-          error: 'Your changes were saved, but the motions could not be refreshed. Try again.',
-          values,
-        }
-      }
-    }
-
-    if (prepared.assets.length) {
-      const { error } = await supabase
-        .from('assets')
-        .insert(prepared.assets.map((a) => ({ playbook_id: draftId, ...a })))
-      if (error) {
-        return {
-          error: 'Your changes were saved, but the assets could not be refreshed. Try again.',
-          values,
-        }
-      }
-    }
+    if (!written.ok) return { error: written.error, values }
 
     publishedNow = status === 'published'
     // No `values` on the success path — see submittedValues.
