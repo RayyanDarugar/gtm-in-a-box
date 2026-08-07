@@ -9,6 +9,10 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 const resolveIdentity = vi.fn()
 vi.mock('@/lib/mcp/identity', () => ({ resolveIdentity }))
 
+// The route builds one once an identity resolves. Stubbed so these tests need
+// no Supabase environment — they are about the 401 boundary, nothing else.
+vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ from: () => ({}) }) }))
+
 const { POST } = await import('@/app/api/mcp/route')
 
 const IDENTITY = {

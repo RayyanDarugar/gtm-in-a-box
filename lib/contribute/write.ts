@@ -95,6 +95,82 @@ export function computePlaybookStatus(input: PlaybookFormInput): {
 }
 
 /**
+ * The stored columns a marker can hide in. Thirteen text columns; the
+ * fourteenth field the form checks, assets_raw, lives as separate asset rows
+ * once saved, so `publishDraft` adds their labels back in.
+ */
+const DRAFT_TEXT_COLUMNS = [
+  'one_sentence',
+  'what_we_tried',
+  'use_when',
+  'do_not_use_when',
+  'desired_outcome',
+  'progress_signals',
+  'inputs_required',
+  'outputs_produced',
+  'what_worked',
+  'what_did_not_work',
+  'evidence',
+  'customization',
+  'open_questions',
+] as const
+
+/**
+ * Promotes a draft to published without rewriting its content.
+ *
+ * Deliberately not `updatePlaybook(..., 'published')`: publishing is not
+ * editing. Going through the update path would mean reconstructing the whole
+ * form from stored rows — including rejoining asset rows back into a textarea
+ * — and then replacing every child, which risks losing data to gain nothing.
+ *
+ * Refuses while any marker remains, naming the fields, so the caller learns
+ * what is missing instead of being told a flat no.
+ */
+export async function publishDraft(
+  db: SupabaseClient,
+  identity: WriteIdentity,
+  draftId: string,
+): Promise<WriteResult> {
+  const { data: draft } = await db
+    .from('playbooks')
+    .select('*, assets ( label )')
+    .eq('id', draftId)
+    .eq('created_by', identity.profileId)
+    .eq('status', 'needs_review')
+    .maybeSingle()
+  if (!draft) return { ok: false, error: DRAFT_NOT_FOUND }
+
+  const assetLabels = ((draft.assets ?? []) as { label: string | null }[]).map((a) => a.label)
+  const marked = DRAFT_TEXT_COLUMNS.filter((c) => hasPlaceholder([draft[c] as string | null]))
+  const assetsMarked = hasPlaceholder(assetLabels)
+  if (marked.length > 0 || assetsMarked) {
+    const fields = [...marked, ...(assetsMarked ? ['assets'] : [])].join(', ')
+    return {
+      ok: false,
+      error:
+        `This draft still needs: ${fields}. Fill those in with update_draft_playbook, ` +
+        `then publish.`,
+    }
+  }
+
+  // Scoped by created_by and status again, not id alone: the service client
+  // applies no policy, and this is a promotion into shared knowledge.
+  const { data: updated, error } = await db
+    .from('playbooks')
+    .update({ status: 'published', updated_at: new Date().toISOString() })
+    .eq('id', draftId)
+    .eq('created_by', identity.profileId)
+    .eq('status', 'needs_review')
+    .select('id')
+  if (error) return { ok: false, error: 'Could not publish that draft. Try again.' }
+  // Zero rows is a success with nothing affected, not an error — the draft was
+  // discarded or published between the read and this write.
+  if (updated?.length !== 1) return { ok: false, error: DRAFT_NOT_FOUND }
+
+  return { ok: true, playbookId: draftId }
+}
+
+/**
  * Inserts a new playbook, its motions and its assets.
  *
  * `status` is applied as given and never derived here — see

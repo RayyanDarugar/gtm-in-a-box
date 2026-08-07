@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "gtm": {
+      "type": "http",
+      "url": "https://gtm-in-a-box-qgv7.vercel.app/api/mcp",
+      "headers": { "Authorization": "Bearer ${GTM_API_TOKEN}" }
+    }
+  }
+}

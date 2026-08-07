@@ -101,6 +101,12 @@ app/api/brief/   per-company brief generation, cached per (org, jtbd)
 - **Cold brief generation takes ~70 seconds.** `maxDuration` is set to 300. Pre-warm any category you plan to demo.
 - **React 19 resets a form on every submission**, before the action runs. Any form using `useActionState` must echo the submission back via `lib/form-values.ts` and set it as `defaultValue`, or a failed submit returns a blank form. `submittedValues` drops `password` unconditionally.
 
+## Using it from Claude
+
+The app ships an MCP server at `/api/mcp`, so a founder can contribute playbooks and
+manage company context from their own Claude session. See [docs/mcp.md](docs/mcp.md) for
+minting a token, connecting, and the tool reference.
+
 ## Deploying to Vercel
 
 `vercel.json` pins the framework to `nextjs`. Without it, a project whose Framework Preset is set to anything else fails after a *successful* build with:

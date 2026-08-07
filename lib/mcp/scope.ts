@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { MAX_ORG_CONTEXT_CHARS } from '@/lib/ingest/extract-text'
 
 /**
  * The two correctness predicates for the MCP server, and nothing else.
@@ -44,6 +45,33 @@ export async function addOrgContext(
   orgId: string,
   doc: { label: string; extractedText: string },
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  // The same cap the web upload enforces, from the same constant. Context docs
+  // sit after the prompt-cache breakpoint, so everything filed here is re-sent
+  // uncached on every brief, chat turn and suggestions refresh from now on.
+  const { data: existing, error: sizeError } = await db
+    .from('org_context_docs')
+    .select('extracted_text')
+    .eq('org_id', orgId)
+  // Fails closed: a size check that could not run must not fall through to the
+  // insert, or the cap silently stops applying whenever the read errors.
+  if (sizeError) return { ok: false, error: 'Could not check your context size. Try again.' }
+
+  const existingChars = (existing ?? []).reduce(
+    (sum, d) => sum + ((d.extracted_text as string | null)?.length ?? 0),
+    0,
+  )
+  const incomingChars = doc.extractedText.length
+  if (existingChars + incomingChars > MAX_ORG_CONTEXT_CHARS) {
+    return {
+      ok: false,
+      error:
+        `Your org already has ${existingChars.toLocaleString('en-US')} characters of saved ` +
+        `context and this adds ${incomingChars.toLocaleString('en-US')} more, which passes ` +
+        `the ${MAX_ORG_CONTEXT_CHARS.toLocaleString('en-US')}-character limit. Remove an ` +
+        'older document first, or file a shorter one.',
+    }
+  }
+
   const { data, error } = await db
     .from('org_context_docs')
     .insert({

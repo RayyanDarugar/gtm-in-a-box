@@ -1,7 +1,13 @@
 import { createMcpHandler } from 'mcp-handler'
 import { z } from 'zod'
 import { NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { resolveIdentity } from '@/lib/mcp/identity'
+import { createServiceClient } from '@/lib/supabase/service'
+import { registerLibraryTools } from '@/lib/mcp/tools/library'
+import { registerPlaybookTools } from '@/lib/mcp/tools/playbooks'
+import { registerOrgContextTools } from '@/lib/mcp/tools/org-context'
+import { json, type ToolContext } from '@/lib/mcp/tools/types'
 
 // The longest any single tool should need. Reads are fast; the write tools do
 // a handful of round trips.
@@ -20,6 +26,12 @@ async function handleMcp(request: Request): Promise<Response> {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 
+  // Service-role: RLS is bypassed for everything below. Tools therefore go
+  // through lib/mcp/scope.ts or lib/retrieval/*, never a raw query. See the
+  // spec — these tools are not RLS-protected and must not be described as if
+  // they were.
+  const ctx: ToolContext = { db: createServiceClient(), identity, revalidate: new Set() }
+
   const handler = createMcpHandler((server) => {
     server.registerTool(
       'whoami',
@@ -31,22 +43,37 @@ async function handleMcp(request: Request): Promise<Response> {
           'token, which otherwise look identical.',
         inputSchema: z.object({}),
       },
-      async () => ({
-        content: [
-          {
-            type: 'text' as const,
-            text: JSON.stringify({
-              name: identity.displayName,
-              email: identity.email,
-              orgId: identity.orgId,
-            }),
-          },
-        ],
-      }),
+      async () =>
+        json({
+          name: identity.displayName,
+          email: identity.email,
+          orgId: identity.orgId,
+        }),
     )
+
+    registerLibraryTools(server, ctx)
+    registerPlaybookTools(server, ctx)
+    registerOrgContextTools(server, ctx)
   })
 
-  return handler(request)
+  const response = await handler(request)
+
+  // Only what a tool actually changed. An MCP publish must not leave the
+  // library pages stale for web visitors — being able to do this at all is one
+  // of the things the in-app route buys over a separate process.
+  //
+  // Swallowed on purpose, mirroring the contribute actions: by this point the
+  // write has already succeeded, so a revalidation failure must not turn a
+  // successful tool call into a reported error the agent would retry.
+  for (const path of ctx.revalidate) {
+    try {
+      revalidatePath(path)
+    } catch {
+      // Cache staleness is recoverable; a duplicated contribution is not.
+    }
+  }
+
+  return response
 }
 
 // The streamable HTTP transport uses all three verbs.
