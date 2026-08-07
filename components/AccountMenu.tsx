@@ -12,6 +12,13 @@ export function AccountMenu({ name, workspace }: { name: string; workspace: stri
       {open && (
         <div className="absolute bottom-full left-3 right-3 mb-2 flex flex-col gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg">
           <Link
+            href="/account"
+            onClick={() => setOpen(false)}
+            className="rounded px-3 py-2 text-left text-sm hover:bg-[var(--surface-muted)]"
+          >
+            Account
+          </Link>
+          <Link
             href="/team"
             onClick={() => setOpen(false)}
             className="rounded px-3 py-2 text-left text-sm hover:bg-[var(--surface-muted)]"
