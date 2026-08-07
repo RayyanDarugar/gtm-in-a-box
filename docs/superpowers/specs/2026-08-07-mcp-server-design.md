@@ -110,6 +110,18 @@ to run without an identity.
 
 Export the same function as GET, POST and DELETE — the MCP transport uses all three.
 
+**`proxy.ts` must exclude this route.** Next 16 renames `middleware.ts` to `proxy.ts`, and
+this app's returns 401 for **any** `/api/*` request lacking a Supabase *cookie* session.
+MCP clients present a bearer token and have no cookie, so every request would be rejected
+before reaching the route — confirmed against the live deployment, where `/api/mcp`
+already answers 401 rather than 404. The exclusion goes in the matcher rather than as an
+early return inside `proxy()`, which also skips a pointless `auth.getUser()` round trip on
+every tool call.
+
+The consequence is worth stating: this moves **all** authentication for the route onto the
+route itself. The "no bearer → 401" test stops being a formality and becomes the thing
+standing between an anonymous request and the tools.
+
 **Dependency:** `mcp-handler` ^2 with `@modelcontextprotocol/server` ^2. It requires zod
 ^4.2 (this repo has ^4.4.3) and Node 20+ (running 23), and returns a Web-standard handler
 mountable at any App Router route.
