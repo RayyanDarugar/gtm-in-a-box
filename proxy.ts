@@ -40,5 +40,14 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg)$).*)'],
+  // /api/mcp is excluded deliberately: it authenticates with a bearer token
+  // rather than a Supabase cookie, so the /api/ check above would reject every
+  // MCP request before it reached the route. Excluding it here rather than
+  // early-returning inside proxy() also skips a pointless auth.getUser() round
+  // trip on every tool call.
+  //
+  // This moves ALL authentication for that route onto the route itself. The
+  // "no bearer -> 401" test in app/api/mcp/__tests__/auth.test.ts is therefore
+  // load-bearing, not a formality.
+  matcher: ['/((?!api/mcp|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg)$).*)'],
 }
