@@ -60,7 +60,11 @@ export async function GET(request: Request) {
   let parsedJson: unknown
   try {
     const req = buildSuggestionsRequest(candidates, org)
-    const msg = await getAnthropicClient()
+    const msg = await getAnthropicClient({
+      feature: 'suggestions',
+      surface: 'web',
+      orgId: org.id,
+    })
       .messages.stream(suggestionsRequestParams(req))
       .finalMessage()
 

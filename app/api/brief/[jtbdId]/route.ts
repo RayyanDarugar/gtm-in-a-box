@@ -91,7 +91,11 @@ export async function POST(
 
   let message: Anthropic.Message
   try {
-    const stream = getAnthropicClient().messages.stream(briefRequestParams(request_))
+    const stream = getAnthropicClient({
+      feature: 'brief',
+      surface: 'web',
+      orgId: org.id,
+    }).messages.stream(briefRequestParams(request_))
     message = await stream.finalMessage()
   } catch (err) {
     console.error('brief generation: model call failed', err)

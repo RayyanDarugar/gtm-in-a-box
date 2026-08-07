@@ -34,6 +34,11 @@ export async function POST(request: Request) {
     .from('orgs').select('*').eq('id', profile.org_id).single<Org>()
   if (!org) return NextResponse.json({ error: 'No workspace' }, { status: 404 })
 
+  // One question, two model calls — classify then answer. A shared trace id is
+  // what makes the dashboard bill them as a single chat turn rather than two
+  // unrelated rows.
+  const traceId = crypto.randomUUID()
+
   // ---- resolve or create the chat, scoped to this org ----
   let chatId = body.chatId ?? null
   if (chatId) {
@@ -86,7 +91,9 @@ export async function POST(request: Request) {
   let matched: Jtbd[] = []
   let injectedIds: string[] = []
   let slugByPlaybookId: Record<string, string> = {}
-  let anthropic: ReturnType<typeof getAnthropicClient>
+  // Two clients rather than one: the calls carry different features and span
+  // names, and the tag is baked into each client's default headers.
+  let chatClient: ReturnType<typeof getAnthropicClient>
   let chatReq: ReturnType<typeof buildChatRequest>
   try {
     const { data: jtbdRows } = await supabase
@@ -96,10 +103,24 @@ export async function POST(request: Request) {
       .order('sort_order')
     const jtbds = ((jtbdRows ?? []) as Jtbd[]).filter((j) => j.slug !== UNCATEGORIZED_SLUG)
 
-    anthropic = getAnthropicClient()
+    chatClient = getAnthropicClient({
+      feature: 'chat',
+      surface: 'web',
+      orgId: org.id,
+      traceId,
+      spanName: 'answer',
+    })
     try {
       const cReq = buildClassifyRequest(jtbds, question)
-      const cMsg = await anthropic.messages.stream(classifyRequestParams(cReq)).finalMessage()
+      const cMsg = await getAnthropicClient({
+        feature: 'classify',
+        surface: 'web',
+        orgId: org.id,
+        traceId,
+        spanName: 'classify',
+      })
+        .messages.stream(classifyRequestParams(cReq))
+        .finalMessage()
       const cText = cMsg.content.find((b) => b.type === 'text')
       if (cText && cText.type === 'text') {
         const parsed = classifySchema.safeParse(JSON.parse(cText.text))
@@ -146,7 +167,7 @@ export async function POST(request: Request) {
   const stream = new ReadableStream({
     async start(controller) {
       try {
-        const s = anthropic.messages.stream(chatRequestParams(chatReq))
+        const s = chatClient.messages.stream(chatRequestParams(chatReq))
         for await (const event of s) {
           if (
             event.type === 'content_block_delta' &&

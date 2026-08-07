@@ -28,6 +28,13 @@ export async function POST(request: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
+  // This route is the one Claude call site that had no reason to load the
+  // profile. It needs one now only to attribute the spend. One round trip on a
+  // route that already allows itself 300 seconds.
+  const { data: profile } = await supabase
+    .from('profiles').select('org_id').eq('id', user.id).single()
+  if (!profile) return NextResponse.json({ error: 'No profile' }, { status: 401 })
+
   const form = await request.formData()
   const file = form.get('file')
   const pasted = form.get('text')
@@ -62,7 +69,13 @@ export async function POST(request: Request) {
 
   let message: Anthropic.Message
   try {
-    const stream = getAnthropicClient().messages.stream(ingestRequestParams(request_))
+    const stream = getAnthropicClient({
+      feature: 'ingest',
+      surface: 'web',
+      // profile.org_id directly — unlike the other routes this one has no need
+      // for the full orgs row, and must not add a second query to fetch one.
+      orgId: profile.org_id,
+    }).messages.stream(ingestRequestParams(request_))
     message = await stream.finalMessage()
   } catch (err) {
     console.error('ingest extract: model call failed', err)

@@ -51,7 +51,11 @@ async function suggestTasks(args: {
       existingTasks: args.existingTasks,
     })
 
-    const res = await getAnthropicClient()
+    const res = await getAnthropicClient({
+      feature: 'project_suggest',
+      surface: 'web',
+      orgId: args.org.id,
+    })
       .messages.stream(projectSuggestRequestParams({ system, messages }))
       .finalMessage()
 
