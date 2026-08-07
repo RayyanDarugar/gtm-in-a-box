@@ -10,15 +10,18 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "import": "tsx scripts/import.ts"
+    "import": "tsx scripts/import.ts",
+    "mint-token": "tsx scripts/mint-token.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",
+    "@modelcontextprotocol/server": "^2.0.0",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.110.1",
     "clsx": "^2.1.1",
     "dotenv": "^17.4.2",
     "exceljs": "^4.4.0",
+    "mcp-handler": "^2.1.0",
     "next": "16.2.10",
     "react": "19.2.4",
     "react-dom": "19.2.4",
