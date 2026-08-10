@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { resolveIdentity } from '@/lib/mcp/identity'
+import { bearerFromUrl } from '@/lib/mcp/connect'
 import { createServiceClient } from '@/lib/supabase/service'
 import { registerLibraryTools } from '@/lib/mcp/tools/library'
 import { registerPlaybookTools } from '@/lib/mcp/tools/playbooks'
@@ -21,7 +22,12 @@ async function handleMcp(request: Request): Promise<Response> {
   // proxy.ts deliberately does not cover this route — MCP clients send a
   // bearer token, not a Supabase cookie — so this check is the only
   // authentication there is.
-  const identity = await resolveIdentity(request.headers.get('authorization'))
+  //
+  // The header is preferred and is what the CLI sends. `?token=` exists for
+  // Claude Desktop's custom connector, which accepts a URL and offers nowhere
+  // to put a header; see bearerFromUrl for what that costs.
+  const credential = request.headers.get('authorization') ?? bearerFromUrl(request.url)
+  const identity = await resolveIdentity(credential)
   if (!identity) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }

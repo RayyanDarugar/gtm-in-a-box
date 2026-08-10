@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from 'react'
 import { mintApiToken, revokeApiToken, type MintState } from '@/app/(app)/account/actions'
-import { connectCommand } from '@/lib/mcp/connect'
+import { connectCommand, connectUrl } from '@/lib/mcp/connect'
 
 export type ApiTokenRow = {
   id: string
@@ -67,6 +67,7 @@ export function ConnectClaudeBox({
   }, [siteUrl])
 
   const command = mint.token && origin ? connectCommand(origin, mint.token) : null
+  const url = mint.token && origin ? connectUrl(origin, mint.token) : null
 
   return (
     <section className="flex flex-col gap-4">
@@ -110,7 +111,8 @@ export function ConnectClaudeBox({
           {command && (
             <>
               <p className="text-sm text-[var(--ink-muted)]">
-                Run this in your terminal, then ask Claude to call <code>whoami</code>:
+                <span className="font-medium">Claude Code.</span> Run this in your terminal,
+                then ask Claude to call <code>whoami</code>:
               </p>
               <div className="flex items-center gap-3">
                 <code className="min-w-0 flex-1 overflow-x-auto whitespace-pre font-[family-name:var(--font-space-mono)] text-xs">
@@ -118,6 +120,25 @@ export function ConnectClaudeBox({
                 </code>
                 <CopyButton value={command} label="setup command" />
               </div>
+            </>
+          )}
+
+          {url && (
+            <>
+              <p className="text-sm text-[var(--ink-muted)]">
+                <span className="font-medium">Claude Desktop.</span> Settings → Connectors →
+                Add custom connector, and paste this as the URL:
+              </p>
+              <div className="flex items-center gap-3">
+                <code className="min-w-0 flex-1 overflow-x-auto whitespace-pre font-[family-name:var(--font-space-mono)] text-xs">
+                  {url}
+                </code>
+                <CopyButton value={url} label="connector URL" />
+              </div>
+              <p className="text-xs text-[var(--ink-muted)]">
+                This URL has your token inside it, because the connector has nowhere else to
+                put one. It is as sensitive as the token itself.
+              </p>
             </>
           )}
 

@@ -27,6 +27,8 @@ and looks up on every request, so revocation is immediate.
 
 ## 2. Connect
 
+**Claude Code:**
+
 ```bash
 claude mcp add --transport http gtm \
   "https://gtm-in-a-box-qgv7.vercel.app/api/mcp" \
@@ -35,6 +37,20 @@ claude mcp add --transport http gtm \
 
 There is also a `.mcp.json` in the repo. It interpolates `${GTM_API_TOKEN}` from your
 environment, so no token is ever committed.
+
+**Claude Desktop:** Settings → Connectors → Add custom connector, and give it this URL:
+
+```
+https://gtm-in-a-box-qgv7.vercel.app/api/mcp?token=<your token>
+```
+
+The custom connector takes a URL and nothing else — there is no field for a header, and
+this server speaks bearer tokens rather than OAuth, so the token has to travel in the URL.
+
+**That URL is a credential.** Unlike a header, a URL is written to logs by every hop that
+handles the request, and it sits in your connector settings in clear text. Prefer the header
+wherever the client supports one, keep the connector URL to your own machine, and revoke the
+token rather than trying to scrub it if it gets out. `/account` mints and revokes.
 
 ## 3. Verify
 

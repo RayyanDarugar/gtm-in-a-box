@@ -22,9 +22,9 @@ const IDENTITY = {
   email: 'test@example.com',
 }
 
-function post(headers: Record<string, string> = {}) {
+function post(headers: Record<string, string> = {}, url = 'https://example.com/api/mcp') {
   return POST(
-    new Request('https://example.com/api/mcp', {
+    new Request(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
@@ -64,5 +64,41 @@ describe('POST /api/mcp', () => {
   it('does not reject a resolved identity with 401', async () => {
     resolveIdentity.mockResolvedValue(IDENTITY)
     expect((await post({ authorization: 'Bearer pbk_good' })).status).not.toBe(401)
+  })
+})
+
+/**
+ * Claude Desktop's custom connector accepts a URL and offers nowhere to put a
+ * header, so the token rides in the query string. Same credential, same check —
+ * the point of these is that `?token=` is not a second, weaker way in.
+ */
+describe('POST /api/mcp with the token in the URL', () => {
+  beforeEach(() => {
+    resolveIdentity.mockReset()
+  })
+
+  it('builds a bearer credential from ?token=', async () => {
+    resolveIdentity.mockResolvedValue(IDENTITY)
+    await post({}, 'https://example.com/api/mcp?token=pbk_abc')
+    expect(resolveIdentity).toHaveBeenCalledWith('Bearer pbk_abc')
+  })
+
+  it('still rejects a URL token that resolves to nobody', async () => {
+    resolveIdentity.mockResolvedValue(null)
+    expect((await post({}, 'https://example.com/api/mcp?token=pbk_nope')).status).toBe(401)
+  })
+
+  // Otherwise a stale query parameter left in a saved connector URL could
+  // silently override the header a client actually sent.
+  it('prefers the header when both are present', async () => {
+    resolveIdentity.mockResolvedValue(IDENTITY)
+    await post({ authorization: 'Bearer pbk_header' }, 'https://example.com/api/mcp?token=pbk_url')
+    expect(resolveIdentity).toHaveBeenCalledWith('Bearer pbk_header')
+  })
+
+  it('is unauthorized when the query parameter is empty', async () => {
+    resolveIdentity.mockResolvedValue(null)
+    expect((await post({}, 'https://example.com/api/mcp?token=')).status).toBe(401)
+    expect(resolveIdentity).toHaveBeenCalledWith(null)
   })
 })

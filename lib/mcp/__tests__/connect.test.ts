@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { connectCommand, mcpEndpoint } from '@/lib/mcp/connect'
+import { bearerFromUrl, connectCommand, connectUrl, mcpEndpoint } from '@/lib/mcp/connect'
 
 describe('mcpEndpoint', () => {
   it('appends the route path', () => {
@@ -45,5 +45,56 @@ describe('connectCommand', () => {
 
   it('is a single line, so it pastes as one command', () => {
     expect(cmd).not.toContain('\n')
+  })
+})
+
+describe('connectUrl', () => {
+  it('is the endpoint with the token as a query parameter', () => {
+    expect(connectUrl('https://example.com', 'pbk_abc123')).toBe(
+      'https://example.com/api/mcp?token=pbk_abc123',
+    )
+  })
+
+  it('normalizes the base URL the same way the command does', () => {
+    expect(connectUrl('  https://example.com/  ', 'pbk_abc123')).toBe(
+      'https://example.com/api/mcp?token=pbk_abc123',
+    )
+  })
+
+  it('escapes a token so it cannot alter the query string', () => {
+    expect(connectUrl('https://example.com', 'pbk_a&b=c')).toBe(
+      'https://example.com/api/mcp?token=pbk_a%26b%3Dc',
+    )
+  })
+})
+
+// The route builds its credential from this, so a round trip failing here is
+// the Desktop connector failing to authenticate at all.
+describe('bearerFromUrl', () => {
+  it('round-trips a token out of a connector URL', () => {
+    expect(bearerFromUrl(connectUrl('https://example.com', 'pbk_abc123'))).toBe(
+      'Bearer pbk_abc123',
+    )
+  })
+
+  it('decodes an escaped token back to what was minted', () => {
+    expect(bearerFromUrl(connectUrl('https://example.com', 'pbk_a&b=c'))).toBe(
+      'Bearer pbk_a&b=c',
+    )
+  })
+
+  it('is null when there is no token parameter', () => {
+    expect(bearerFromUrl('https://example.com/api/mcp')).toBeNull()
+  })
+
+  // An empty or whitespace parameter must not become the string "Bearer ",
+  // which hashApiToken would then be asked to reject rather than never seeing.
+  it('is null for an empty or blank token', () => {
+    expect(bearerFromUrl('https://example.com/api/mcp?token=')).toBeNull()
+    expect(bearerFromUrl('https://example.com/api/mcp?token=%20%20')).toBeNull()
+  })
+
+  it('is null rather than throwing on an unparseable URL', () => {
+    expect(bearerFromUrl('not a url')).toBeNull()
   })
 })
