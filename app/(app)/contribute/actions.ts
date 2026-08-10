@@ -3,7 +3,6 @@
 import { revalidatePath } from 'next/cache'
 import { createServerClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
-import { resolveContributorId } from '@/lib/contribute/contributor'
 import { parsePlaybookForm } from '@/lib/contribute/playbook-form'
 import { parseCategoryForm, prepareProposal } from '@/lib/contribute/category-form'
 import {
@@ -12,13 +11,8 @@ import {
   createPlaybook,
   updatePlaybook,
 } from '@/lib/contribute/write'
-import {
-  NEW_TOOL_VALUE,
-  mayUpsertToolReview,
-  parseToolReviewForm,
-  prepareNewTool,
-  prepareToolReview,
-} from '@/lib/contribute/tool-form'
+import { upsertToolReview } from '@/lib/contribute/tool-write'
+import { parseToolReviewForm } from '@/lib/contribute/tool-form'
 import { submittedValues, type FormValues } from '@/lib/form-values'
 
 export type ActionState = {
@@ -307,7 +301,7 @@ export async function submitToolReview(
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('full_name, email')
+      .select('org_id, full_name, email')
       .eq('id', user.id)
       .maybeSingle()
     if (!profile) return { error: 'Your session expired. Sign in and try again.', values }
@@ -316,151 +310,30 @@ export async function submitToolReview(
     // skipped, so fall back to email whenever the trimmed name is empty.
     const trimmedName = (profile.full_name as string | null)?.trim()
     const displayName = trimmedName && trimmedName.length > 0 ? trimmedName : (profile.email as string)
-    // `user.email`, not `profile.email`: `profiles.email` is written once at
-    // sign-up (app/(auth)/actions.ts) and nothing ever updates it, while
-    // `user.email` is the live auth address. This feeds needsEmailBackfill,
-    // which never overwrites an email once contributors.email is set — the
-    // Hive directory's "reach out to them" link — so the stale column would
-    // permanently publish an address someone changed away from. Matches
-    // submitPlaybook and app/api/ingest/save/route.ts.
-    const contributorId = await resolveContributorId(
+
+    // The hidden review_id is how ToolReviewForm proves the founder actually
+    // saw the review about to be replaced — it is emitted only when the form
+    // pre-filled from one. Passing it as the replace policy keeps that guard
+    // exactly as it was, and is what closes the three routes that can reach
+    // this action with a blank form despite a review already existing: a
+    // typed name that normalizes onto a reviewed tool, a page whose pre-fill
+    // query failed and silently degraded to "no reviews", and a tab left open
+    // since before the review existed.
+    const written = await upsertToolReview(
       supabase,
-      user.id,
-      displayName,
-      user.email ?? null,
+      {
+        profileId: user.id,
+        orgId: profile.org_id as string,
+        displayName,
+        // `user.email`, not `profile.email`: the latter is written once at
+        // sign-up and never updated, and this feeds the Hive directory's
+        // "reach out to them" link.
+        email: user.email ?? null,
+      },
+      parsed.value,
+      { kind: 'ifIdMatches', reviewId: String(formData.get('review_id') ?? '').trim() },
     )
-
-    let toolId: string
-    let toolName: string
-    let createdToolThisRequest = false
-
-    if (parsed.value.tool_id === NEW_TOOL_VALUE) {
-      const newTool = prepareNewTool(parsed.value, user.id)
-
-      // Someone can type a name that's already in the directory instead of
-      // finding it in the picker — attach the review to that existing
-      // profile rather than creating a near-duplicate tool.
-      const { data: existingTool } = await supabase
-        .from('tools')
-        .select('id, name')
-        .eq('normalized_name', newTool.normalized_name)
-        .maybeSingle()
-
-      if (existingTool) {
-        toolId = existingTool.id as string
-        toolName = existingTool.name as string
-      } else {
-        const { data: inserted, error: insertErr } = await supabase
-          .from('tools')
-          .insert(newTool)
-          .select('id')
-          .single()
-        if (insertErr || !inserted) {
-          console.error('submitToolReview: tool insert failed', { error: insertErr })
-          return { error: 'Could not save that tool. Try again.', values }
-        }
-        toolId = inserted.id as string
-        toolName = newTool.name
-        createdToolThisRequest = true
-      }
-    } else {
-      const { data: existingTool } = await supabase
-        .from('tools')
-        .select('id, name')
-        .eq('id', parsed.value.tool_id)
-        .maybeSingle()
-      if (!existingTool) return { error: 'That tool is no longer available. Pick another.', values }
-      toolId = existingTool.id as string
-      toolName = existingTool.name as string
-    }
-
-    // The upsert below replaces every column of an existing review,
-    // including the prose fields — it must never run against a row the
-    // founder never saw. `ToolReviewForm` proves it saw one by echoing that
-    // review's id back as a hidden `review_id` field, emitted only when it
-    // actually pre-filled from it (see the comment above `prefill` there).
-    // Look the review up here rather than trust the client's `myReviews[]`
-    // pre-fill decision — this is what closes the three routes that can
-    // reach this action with a blank form despite a review already
-    // existing: a typed tool name that normalizes onto one that already has
-    // a review, a page whose pre-fill query failed and silently degraded to
-    // "no reviews", and a tab left open since before the review existed.
-    //
-    // Fail closed on the lookup itself: supabase-js returns an `error`
-    // rather than throwing, so a failed SELECT here would otherwise leave
-    // `existingReviewRow` `null` — indistinguishable from "no review
-    // exists" — and wave the destructive upsert through on nothing more
-    // than a transient database error. Refusing here costs a retry; letting
-    // it through on a lookup failure costs prose that can't be recovered.
-    const { data: existingReviewRow, error: existingReviewErr } = await supabase
-      .from('tool_reviews')
-      .select('id')
-      .eq('tool_id', toolId)
-      .eq('created_by', user.id)
-      .maybeSingle()
-    if (existingReviewErr) {
-      console.error('submitToolReview: existing-review lookup failed', {
-        toolId,
-        error: existingReviewErr,
-      })
-      return { error: 'Could not save your review. Try again.', values }
-    }
-    const submittedReviewId = String(formData.get('review_id') ?? '').trim()
-    if (!mayUpsertToolReview((existingReviewRow?.id as string | undefined) ?? null, submittedReviewId)) {
-      return {
-        // Softer than naming "the list": if getToolOptions also failed, the
-        // picker above offers only "add a tool that isn't listed" and there
-        // is no list to point at. Reachable only in that double-degraded
-        // state, so this is worded to stay true either way rather than
-        // being engineered around.
-        error: `You already reviewed ${toolName}. Select it above to edit that review instead of submitting a new one.`,
-        values,
-      }
-    }
-
-    const review = prepareToolReview(parsed.value, toolId, contributorId, user.id)
-    // Safe to overwrite every column: the check just above already
-    // guarantees this is either a fresh review (no existing row for this
-    // tool_id/created_by) or a confirmed edit of the exact row it is about
-    // to replace, never a blank form landing on someone else's — or the
-    // caller's own unseen — prose.
-    const { error: reviewErr } = await supabase
-      .from('tool_reviews')
-      .upsert(review, { onConflict: 'tool_id,created_by' })
-    if (reviewErr) {
-      console.error('submitToolReview: review upsert failed', {
-        toolId,
-        createdToolThisRequest,
-        error: reviewErr,
-      })
-      // Roll back the tool only if this request is the one that created it —
-      // an existing tool with a failed review attempt must not be deleted.
-      if (createdToolThisRequest) {
-        // Verified rather than merely awaited: under RLS a DELETE matching
-        // no row the caller may delete returns success with zero rows
-        // affected, not an error — see deleteOrphanedPlaybook above.
-        const { data: removed, error: rollbackErr } = await supabase
-          .from('tools')
-          .delete()
-          .eq('id', toolId)
-          .select('id')
-        if (removed?.length === 1) {
-          return {
-            error: 'Something went wrong saving your review. Nothing was saved — try again.',
-            values,
-          }
-        }
-        // `removed` came back empty either because RLS matched no row (a
-        // genuinely absent row and a policy rejection look identical there)
-        // or because the delete itself errored — capture rollbackErr too, or
-        // the two are indistinguishable from this log line alone.
-        console.error('submitToolReview: rollback did not remove the orphaned tool', {
-          toolId,
-          error: rollbackErr,
-        })
-      }
-      return { error: 'Could not save your review. Try again.', values }
-    }
+    if (!written.ok) return { error: written.error, values }
 
     // No `values` on the success path — see `submittedValues`.
     result = { ok: 'Thanks — your review is live in the tool directory.' }

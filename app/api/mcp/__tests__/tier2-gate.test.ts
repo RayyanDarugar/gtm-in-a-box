@@ -13,6 +13,8 @@ const updatePlaybook = vi.fn()
 const publishDraft = vi.fn()
 const addOrgContext = vi.fn()
 const removeOrgContext = vi.fn()
+const upsertToolReview = vi.fn()
+const findMyToolReview = vi.fn()
 
 vi.mock('@/lib/mcp/identity', () => ({
   resolveIdentity: vi.fn().mockResolvedValue({
@@ -27,6 +29,12 @@ vi.mock('@/lib/contribute/write', async (importOriginal) => ({
   publishDraft,
 }))
 
+vi.mock('@/lib/contribute/tool-write', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  upsertToolReview,
+  findMyToolReview,
+}))
+
 vi.mock('@/lib/mcp/scope', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   addOrgContext,
@@ -39,6 +47,11 @@ vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: () => {
     const b: Record<string, unknown> = {
       select: () => b, delete: () => { deleted(); return b }, eq: () => b,
+      // review_tool looks the tool's name up to build its confirm summary.
+      maybeSingle: () => ({
+        then: (r: (v: unknown) => unknown) =>
+          Promise.resolve(r({ data: { id: 'tool-1', name: 'Apollo' }, error: null })),
+      }),
       then: (r: (v: unknown) => unknown) => Promise.resolve(r({ data: [], error: null })),
     }
     return { from: () => b }
@@ -81,11 +94,20 @@ const TIER_2: [string, Record<string, unknown>, string, () => void][] = [
    're-sent, uncached', () => expect(addOrgContext).not.toHaveBeenCalled()],
   ['remove_org_context', { documentId: ID },
    'permanently remove this document', () => expect(removeOrgContext).not.toHaveBeenCalled()],
+  // A brand-new tool needs no lookup, so this row exercises the gate without
+  // depending on findMyToolReview at all.
+  ['review_tool',
+   { newTool: { name: 'Apollo', category: 'Data, enrichment & intent' }, rating: 4 },
+   'add "Apollo" to the shared tool directory',
+   () => expect(upsertToolReview).not.toHaveBeenCalled()],
+  ['delete_my_tool_review', { reviewId: ID },
+   'permanently delete this review of yours',
+   () => expect(deleted).not.toHaveBeenCalled()],
 ]
 
 describe('Tier 2 tools refuse without confirm', () => {
   beforeEach(() => {
-    for (const m of [createPlaybook, updatePlaybook, publishDraft, addOrgContext, removeOrgContext, deleted]) {
+    for (const m of [createPlaybook, updatePlaybook, publishDraft, addOrgContext, removeOrgContext, upsertToolReview, findMyToolReview, deleted]) {
       m.mockReset()
     }
   })
@@ -148,5 +170,57 @@ describe('Tier 1 tools are not gated', () => {
       confidence: 'repeated_successfully',
     })
     expect(createPlaybook.mock.calls[0][3]).toBe('needs_review')
+  })
+})
+
+
+describe('review_tool warns about what it would overwrite', () => {
+  beforeEach(() => {
+    upsertToolReview.mockReset()
+    findMyToolReview.mockReset()
+  })
+
+  // The confirmation is the only thing standing between an agent and prose the
+  // founder wrote months ago, so it has to say which case this is rather than
+  // asking generically.
+  it('says REPLACE when a review of that tool already exists', async () => {
+    findMyToolReview.mockResolvedValue({ ok: true, reviewId: 'existing-review' })
+    const { isError, text } = await callTool('review_tool', { toolId: ID, rating: 4 })
+    expect(isError).toBe(true)
+    expect(text).toContain('REPLACE your existing review')
+    expect(text).toContain('cannot be recovered')
+    expect(upsertToolReview).not.toHaveBeenCalled()
+  })
+
+  it('says publish when there is no existing review to lose', async () => {
+    findMyToolReview.mockResolvedValue({ ok: true, reviewId: null })
+    const { isError, text } = await callTool('review_tool', { toolId: ID, rating: 4 })
+    expect(isError).toBe(true)
+    expect(text).toContain('publish your review')
+    expect(text).not.toContain('REPLACE')
+  })
+})
+
+describe('review_tool argument validation', () => {
+  it('refuses both toolId and newTool', async () => {
+    const { isError } = await callTool('review_tool', {
+      toolId: ID,
+      newTool: { name: 'Apollo', category: 'Other' },
+      rating: 4,
+      confirm: true,
+    })
+    expect(isError).toBe(true)
+  })
+
+  it('refuses neither', async () => {
+    const { isError } = await callTool('review_tool', { rating: 4, confirm: true })
+    expect(isError).toBe(true)
+  })
+
+  it('refuses a rating that is not a half-star step', async () => {
+    const { isError } = await callTool('review_tool', {
+      toolId: ID, rating: 4.3, confirm: true,
+    })
+    expect(isError).toBe(true)
   })
 })

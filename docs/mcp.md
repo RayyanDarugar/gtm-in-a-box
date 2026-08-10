@@ -73,6 +73,8 @@ identical from the client, and `whoami` is what separates them.
 | `get_strategies` | the full strategies in one category, with motions and assets |
 | `list_my_drafts` | your unfinished strategies — visible only to you |
 | `get_org_context` | what is filed as context about your company |
+| `list_tools` | the shared GTM tool directory, with ratings and every review |
+| `list_my_tool_reviews` | the tool reviews you have already written |
 
 Search and `get_strategies` return **published strategies only**. Nobody's drafts appear in
 them, including your own.
@@ -97,6 +99,8 @@ its own — **a strategy is never born published**, exactly as with an uploaded 
 | `discard_draft` | destroys work, permanently |
 | `add_org_context` | see below — this one is about cost |
 | `remove_org_context` | destroys a document feeding every brief |
+| `review_tool` | goes straight into the shared directory, and replaces your own previous review if there is one |
+| `delete_my_tool_review` | destroys work, permanently |
 
 **Claude asking you to confirm is the system working, not a bug.** The gate is enforced on
 the server, not by instructions in a prompt, so it cannot be talked around. Claude will show

@@ -8,6 +8,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { registerLibraryTools } from '@/lib/mcp/tools/library'
 import { registerPlaybookTools } from '@/lib/mcp/tools/playbooks'
 import { registerOrgContextTools } from '@/lib/mcp/tools/org-context'
+import { registerToolDirectoryTools } from '@/lib/mcp/tools/tools-directory'
 import { json, type ToolContext } from '@/lib/mcp/tools/types'
 
 // The longest any single tool should need. Reads are fast; the write tools do
@@ -60,6 +61,7 @@ async function handleMcp(request: Request): Promise<Response> {
     registerLibraryTools(server, ctx)
     registerPlaybookTools(server, ctx)
     registerOrgContextTools(server, ctx)
+    registerToolDirectoryTools(server, ctx)
   })
 
   const response = await handler(request)
