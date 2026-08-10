@@ -91,7 +91,7 @@ export function IngestPanel(props: IngestPanelProps) {
       if (destination === 'context') {
         setContextSaved('Saved. Your next brief will use it.')
         // Unlike the play branch's terminal handoff to CandidateList, this
-        // page exists to manage a collection — filing one document doesn't
+        // section exists to manage a collection — filing one document doesn't
         // mean the founder is done, so the form stays up for the next one.
         // Clear what would otherwise carry over into a second submission.
         setText('')
@@ -99,9 +99,10 @@ export function IngestPanel(props: IngestPanelProps) {
         clearFile()
         // /api/ingest/context is a plain API route, not a server action —
         // there is no revalidatePath to pick this up server-side. Without
-        // this, the context page's list stays on whatever it rendered at
-        // page load, so a first upload here would show this success banner
-        // sitting above a list still claiming "Nothing filed yet."
+        // this, the company context list on /team stays on whatever it
+        // rendered at page load, so a first upload here would show this
+        // success banner sitting above a list still claiming "Nothing filed
+        // yet."
         // Mirrors CandidateList's own router.refresh() after its save.
         router.refresh()
       } else {

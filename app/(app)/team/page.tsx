@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase/server'
 import { CompanySettingsForm } from '@/components/CompanySettingsForm'
+import { CompanyContextSection } from '@/components/CompanyContextSection'
 import { InviteCodeBox } from '@/components/InviteCodeBox'
 import type { Org } from '@/lib/types'
 
@@ -45,7 +46,7 @@ export default async function TeamPage() {
       <h1 className="text-5xl font-semibold">Team</h1>
       <p className="mt-3 text-[var(--ink-muted)]">
         Everyone at {org.name} shares this workspace. No admin role yet — any teammate can invite
-        someone new or update the company profile below.
+        someone new, or update the company profile and context below.
       </p>
 
       <section className="mt-8">
@@ -79,6 +80,8 @@ export default async function TeamPage() {
         <h2 className="text-lg font-semibold">Company profile</h2>
         <CompanySettingsForm org={org} />
       </section>
+
+      <CompanyContextSection orgId={profile.org_id as string} />
     </main>
   )
 }

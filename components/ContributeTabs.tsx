@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation'
 
 const TABS = [
   { href: '/contribute', label: 'Strategy' },
-  { href: '/contribute/context', label: 'Company context' },
   { href: '/contribute/tools', label: 'Tools' },
 ] as const
 
@@ -26,8 +25,8 @@ export function ContributeTabs() {
     >
       {TABS.map((tab) => {
         // Exact match, unlike Sidebar's startsWith: '/contribute' is a prefix
-        // of the other two, so a startsWith check would light up every tab at
-        // once on the context and tools pages.
+        // of the other, so a startsWith check would light up both tabs at
+        // once on the tools page.
         const active = pathname === tab.href
         return (
           <Link

@@ -50,7 +50,7 @@ export function registerOrgContextTools(server: McpServer, ctx: ToolContext) {
         extractedText: args.text,
       })
       if (!result.ok) throw new Error(result.error)
-      ctx.revalidate.add('/contribute/context')
+      ctx.revalidate.add('/team')
       return json({ documentId: result.id })
     },
   )
@@ -72,7 +72,7 @@ export function registerOrgContextTools(server: McpServer, ctx: ToolContext) {
       assertConfirmed(args, 'permanently remove this document from your company context')
       const result = await removeOrgContext(ctx.db, ctx.identity.orgId, args.documentId)
       if (!result.ok) throw new Error(result.error)
-      ctx.revalidate.add('/contribute/context')
+      ctx.revalidate.add('/team')
       return json({ removed: args.documentId })
     },
   )

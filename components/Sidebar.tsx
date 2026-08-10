@@ -294,18 +294,12 @@ export function Sidebar({
             />
           </CollapsibleNavRow>
           <div id="nav-contribute" hidden={!open.contribute}>
-            {/* Exact matches: '/contribute' is a prefix of the other two, so a
-                startsWith check would mark all three active at once. */}
+            {/* Exact matches: '/contribute' is a prefix of the other, so a
+                startsWith check would mark both active at once. */}
             <NavLink
               href="/contribute"
               label="Strategy"
               active={pathname === '/contribute'}
-              indent
-            />
-            <NavLink
-              href="/contribute/context"
-              label="Company context"
-              active={pathname === '/contribute/context'}
               indent
             />
             <NavLink

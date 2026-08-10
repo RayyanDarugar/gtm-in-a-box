@@ -2,9 +2,9 @@ import Link from 'next/link'
 import { ContributeTabs } from '@/components/ContributeTabs'
 
 /**
- * Wraps only the three tabbed pages. `/contribute/draft/[id]` sits outside
+ * Wraps only the two tabbed pages. `/contribute/draft/[id]` sits outside
  * this route group deliberately — it is where a founder finishes one extracted
- * draft, and giving it a tab strip would imply it is a fourth peer rather than
+ * draft, and giving it a tab strip would imply it is a third peer rather than
  * a detail view.
  */
 export default function ContributeLayout({ children }: { children: React.ReactNode }) {
