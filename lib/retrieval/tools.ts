@@ -6,7 +6,7 @@ import type { Contributor, ToolReview, ToolWithReviews } from '@/lib/types'
 export const TOOL_SELECT = `
   id, name, normalized_name, link, category, created_at,
   tool_reviews (
-    id, tool_id, rating, use_case, good_for, bad_for, tips_and_tricks, created_at,
+    id, tool_id, created_by, rating, use_case, good_for, bad_for, tips_and_tricks, created_at,
     contributors ( id, name, email, bio )
   )
 `
@@ -67,6 +67,7 @@ export function mapToolRow(row: unknown): ToolWithReviews {
     .map((rev) => ({
       id: rev.id as string,
       tool_id: rev.tool_id as string,
+      created_by: (rev.created_by as string | null) ?? null,
       contributor: rev.contributors ?? null,
       rating: Number(rev.rating),
       use_case: rev.use_case as string | null,

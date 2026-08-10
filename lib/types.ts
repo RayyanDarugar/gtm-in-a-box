@@ -122,6 +122,10 @@ export interface Tool {
 export interface ToolReview {
   id: string
   tool_id: string
+  /** The profile that wrote it, so the card can offer a delete on your own
+   *  review. Goes null if that profile is later deleted, which is why nothing
+   *  may treat a null as "mine". */
+  created_by: string | null
   contributor: Contributor | null
   rating: number
   use_case: string | null

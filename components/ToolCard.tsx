@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useActionState, useState } from 'react'
 import { StarRating } from './StarRating'
+import { deleteToolReview, type ActionState } from '@/app/(app)/contribute/actions'
 import type { ToolWithReviews } from '@/lib/types'
 
 function ReviewField({ label, value }: { label: string; value: string | null }) {
@@ -16,7 +17,39 @@ function ReviewField({ label, value }: { label: string; value: string | null }) 
   )
 }
 
-export function ToolCard({ tool }: { tool: ToolWithReviews }) {
+/** Matching DraftList's DiscardButton: one click, no confirmation step. */
+function DeleteReviewButton({ reviewId }: { reviewId: string }) {
+  const [state, action, pending] = useActionState<ActionState, FormData>(deleteToolReview, {})
+
+  return (
+    <form action={action} className="flex items-center gap-2">
+      <input type="hidden" name="review_id" value={reviewId} />
+      {state.error && (
+        <span role="alert" className="text-xs text-[var(--persimmon)]">
+          {state.error}
+        </span>
+      )}
+      <button
+        type="submit"
+        disabled={pending}
+        className="rounded border px-2 py-1 text-xs hover:bg-[var(--surface-muted)] disabled:opacity-60"
+        style={{ borderColor: 'var(--border)' }}
+      >
+        {pending ? 'Deleting…' : 'Delete'}
+      </button>
+    </form>
+  )
+}
+
+export function ToolCard({
+  tool,
+  viewerId,
+}: {
+  tool: ToolWithReviews
+  /** Null when signed out. Used only to decide whether to offer a delete —
+   *  deleteToolReview and the RLS policy both scope by created_by regardless. */
+  viewerId?: string | null
+}) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -78,15 +111,24 @@ export function ToolCard({ tool }: { tool: ToolWithReviews }) {
                       {review.rating.toFixed(1)}
                     </span>
                   </div>
-                  <div className="text-sm">
-                    <span className="font-medium">{review.contributor?.name ?? 'Unknown'}</span>
-                    {review.contributor?.email && (
-                      <>
-                        {' · '}
-                        <a href={`mailto:${review.contributor.email}`} className="underline">
-                          {review.contributor.email}
-                        </a>
-                      </>
+                  <div className="flex items-center gap-3">
+                    <div className="text-sm">
+                      <span className="font-medium">{review.contributor?.name ?? 'Unknown'}</span>
+                      {review.contributor?.email && (
+                        <>
+                          {' · '}
+                          <a href={`mailto:${review.contributor.email}`} className="underline">
+                            {review.contributor.email}
+                          </a>
+                        </>
+                      )}
+                    </div>
+                    {/* Both sides checked for null: created_by goes null when a
+                        reviewer's profile is deleted, and a signed-out viewer
+                        is null too — `null === null` would offer every
+                        de-authored review to everyone. */}
+                    {viewerId != null && review.created_by === viewerId && (
+                      <DeleteReviewButton reviewId={review.id} />
                     )}
                   </div>
                 </div>

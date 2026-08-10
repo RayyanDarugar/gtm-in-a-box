@@ -6,6 +6,11 @@ import { ToolCard } from '@/components/ToolCard'
 export default async function ToolsPage() {
   const supabase = await createServerClient()
 
+  // Only to decide whose reviews get a Delete button. The button is cosmetic;
+  // deleteToolReview scopes by created_by itself and the RLS policy scopes it
+  // again, so a wrong id here shows a useless button rather than a usable one.
+  const { data: { user } } = await supabase.auth.getUser()
+
   let groups: ToolCategoryGroup[]
   try {
     groups = await getToolDirectory(supabase)
@@ -47,7 +52,7 @@ export default async function ToolsPage() {
             ) : (
               <div className="flex flex-col gap-4">
                 {tools.map((tool) => (
-                  <ToolCard key={tool.id} tool={tool} />
+                  <ToolCard key={tool.id} tool={tool} viewerId={user?.id ?? null} />
                 ))}
               </div>
             )}

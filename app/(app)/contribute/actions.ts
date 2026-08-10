@@ -482,3 +482,60 @@ export async function submitToolReview(
   revalidatePath('/contribute/tools')
   return result
 }
+
+/**
+ * Removes the caller's own tool review.
+ *
+ * Until 2026-08-10 `tool_reviews` had no delete policy at all, so a review
+ * could only be edited into something meaningless, never retracted.
+ *
+ * The Delete button only renders on your own review, but that is cosmetic —
+ * the guarantee is `contribute_tool_review_delete` plus the explicit
+ * `created_by` filter below plus the row check. A guard that lives only in a
+ * component covers only the routes through that component.
+ */
+export async function deleteToolReview(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const reviewId = String(formData.get('review_id') ?? '').trim()
+  if (!reviewId) return { error: 'Could not find that review.' }
+
+  let result: ActionState
+  try {
+    const supabase = await createServerClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { error: 'Your session expired. Sign in and try again.' }
+
+    // `.select('id')` and a length check, not just an error check: under RLS a
+    // DELETE matching no permitted row is a *success* with zero rows affected.
+    // Without this, deleting someone else's review would report success and
+    // the card would re-render with it still there.
+    //
+    // The created_by filter duplicates the policy on purpose — the same
+    // defence in depth updateDraftPlaybook applies, and it is what makes "not
+    // yours" and "no longer there" return the one message rather than
+    // confirming which.
+    const { data, error } = await supabase
+      .from('tool_reviews')
+      .delete()
+      .eq('id', reviewId)
+      .eq('created_by', user.id)
+      .select('id')
+    if (error) return { error: 'Could not delete your review. Try again.' }
+    if (!data || data.length === 0) return { error: 'Could not find that review.' }
+
+    result = { ok: 'Your review has been removed.' }
+  } catch {
+    return { error: 'Something went wrong removing your review. Try again.' }
+  }
+
+  // Same two paths submitToolReview revalidates, for the same reasons: the
+  // 'layout' scope re-derives the sidebar's per-category counts, and
+  // '/contribute/tools' is not under '/tools' so it needs naming separately —
+  // its `myReviews` prop is what decides whether the form pre-fills, and a
+  // stale one there would offer to edit a review that no longer exists.
+  revalidatePath('/tools', 'layout')
+  revalidatePath('/contribute/tools')
+  return result
+}
