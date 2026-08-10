@@ -49,5 +49,16 @@ export const config = {
   // This moves ALL authentication for that route onto the route itself. The
   // "no bearer -> 401" test in app/api/mcp/__tests__/auth.test.ts is therefore
   // load-bearing, not a formality.
-  matcher: ['/((?!api/mcp|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg)$).*)'],
+  //
+  // `.well-known` is excluded so those paths 404 instead of redirecting to
+  // /sign-in. An MCP client probes /.well-known/oauth-protected-resource before
+  // it will talk to a server: a 404 means "this server does not do OAuth" and
+  // it proceeds, but a 307 to an HTML sign-in page reads as "OAuth lives here",
+  // and Claude Desktop then fails registration against a service that does not
+  // exist — "Couldn't register with GTM in a box's sign-in service". Nothing
+  // sensitive is served under this prefix; the exclusion only changes 307 to
+  // 404. See __tests__/proxy.test.ts, which pins exactly what is exempt.
+  matcher: [
+    '/((?!api/mcp|\\.well-known|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg)$).*)',
+  ],
 }

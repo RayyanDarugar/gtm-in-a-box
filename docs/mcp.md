@@ -148,6 +148,18 @@ curl -H "Authorization: Bearer $GTM_API_TOKEN" \
   That means the route's matcher exclusion is not deployed.
 - Anything else, or a timeout — the deployment is not up.
 
+**Claude Desktop says it "couldn't register with the sign-in service".** Desktop probes
+`/.well-known/oauth-protected-resource` before it will use a connector. That path must
+return **404**, which tells it this server does not do OAuth and to carry on with the token
+in the URL. If `proxy.ts` is guarding the path instead, it answers **307** to `/sign-in`,
+Desktop reads that as an OAuth service and fails to register against it. Check with:
+
+```bash
+curl -sI https://gtm-in-a-box-qgv7.vercel.app/.well-known/oauth-protected-resource | head -1
+```
+
+A 307 means the `.well-known` exclusion in the proxy matcher is not deployed.
+
 **A tool errored and Claude retried into the same wall.** Read the error text; these tools
 throw with a message meant for you, not a status code. "Not confirmed" means it is waiting
 on your go-ahead. "This draft still needs: …" lists the fields blocking publication.
