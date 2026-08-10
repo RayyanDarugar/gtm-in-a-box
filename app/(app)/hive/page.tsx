@@ -48,7 +48,7 @@ export default async function HivePage() {
                       {e.jtbdTitle}
                     </Link>
                     <span className="font-[family-name:var(--font-space-mono)] text-xs text-[var(--ink-muted)]">
-                      {e.playbookCount} playbook{e.playbookCount === 1 ? '' : 's'}
+                      {e.playbookCount} strateg{e.playbookCount === 1 ? 'y' : 'ies'}
                     </span>
                     <ConfidenceBadge level={e.topConfidence} />
                   </li>

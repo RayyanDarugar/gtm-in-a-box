@@ -1,6 +1,6 @@
 # Using GTM in a Box from Claude
 
-Contribute playbooks and manage your company context from your own Claude session,
+Contribute strategies and manage your company context from your own Claude session,
 without leaving whatever you were working on.
 
 The point is the contribution path. Ingestion starts from a document you already wrote;
@@ -52,32 +52,32 @@ identical from the client, and `whoami` is what separates them.
 | Tool | What it does |
 |---|---|
 | `whoami` | who this token acts as |
-| `list_jtbds` | the published categories a playbook can be filed under |
-| `search_playbooks` | full-text search across the shared library, grouped by category |
-| `get_playbook` | the full playbooks in one category, with motions and assets |
-| `list_my_drafts` | your unfinished playbooks — visible only to you |
+| `list_jtbds` | the published categories a strategy can be filed under |
+| `search_strategies` | full-text search across the shared library, grouped by category |
+| `get_strategies` | the full strategies in one category, with motions and assets |
+| `list_my_drafts` | your unfinished strategies — visible only to you |
 | `get_org_context` | what is filed as context about your company |
 
-Search and `get_playbook` return **published playbooks only**. Nobody's drafts appear in
+Search and `get_strategies` return **published strategies only**. Nobody's drafts appear in
 them, including your own.
 
 ### Write — drafts, which only you can see
 
 | Tool | What it does |
 |---|---|
-| `create_draft_playbook` | files a new playbook as a draft |
-| `update_draft_playbook` | revises one of your drafts |
+| `create_draft_strategy` | files a new strategy as a draft |
+| `update_draft_strategy` | revises one of your drafts |
 
 Claude can write and revise drafts freely. Nothing it creates reaches the shared library on
-its own — **a playbook is never born published**, exactly as with an uploaded transcript.
+its own — **a strategy is never born published**, exactly as with an uploaded transcript.
 
-`update_draft_playbook` sends the whole playbook, not a patch: fields you omit are cleared.
+`update_draft_strategy` sends the whole strategy, not a patch: fields you omit are cleared.
 
 ### Write — gated, requires `confirm: true`
 
 | Tool | Why it asks |
 |---|---|
-| `publish_playbook` | enters shared knowledge every founder reads |
+| `publish_strategy` | enters shared knowledge every founder reads |
 | `discard_draft` | destroys work, permanently |
 | `add_org_context` | see below — this one is about cost |
 | `remove_org_context` | destroys a document feeding every brief |
@@ -87,7 +87,7 @@ the server, not by instructions in a prompt, so it cannot be talked around. Clau
 you what is about to happen and then call again.
 
 This is not about trust. It is the same reason ingestion never auto-publishes: an eager
-agent that publishes eleven half-finished playbooks into shared knowledge is a real problem
+agent that publishes eleven half-finished strategies into shared knowledge is a real problem
 no matter who is running it.
 
 **`add_org_context` is gated for cost.** Context documents sit after the prompt-cache
@@ -95,7 +95,7 @@ breakpoint, so every one you file is re-sent, uncached, on every brief, chat ans
 suggestion your workspace generates from then on — against a 300,000-character cap. Prefer
 one durable document over many small ones.
 
-`publish_playbook` refuses while any `[NEED FROM YOU]` marker remains, and names the fields
+`publish_strategy` refuses while any `[NEED FROM YOU]` marker remains, and names the fields
 that still need filling. Clearing the markers is what makes a draft publishable, on this path
 and in the web form alike.
 
@@ -104,7 +104,7 @@ and in the web form alike.
 - **Proposing a category.** It writes into the taxonomy every founder's library is organised
   by, and an agent that cannot find a fitting category will invent one rather than admit
   defeat. Pick from `list_jtbds`; if nothing fits, propose it in the app.
-- **Chat.** You are already in Claude. `search_playbooks` and `get_playbook` give your
+- **Chat.** You are already in Claude. `search_strategies` and `get_strategies` give your
   session the same grounding directly, and it will do better with them than a round-trip
   through a smaller context.
 - **Projects.** Out of scope for the app itself.
@@ -136,5 +136,5 @@ curl -H "Authorization: Bearer $GTM_API_TOKEN" \
 throw with a message meant for you, not a status code. "Not confirmed" means it is waiting
 on your go-ahead. "This draft still needs: …" lists the fields blocking publication.
 
-**A published playbook is not on the dashboard yet.** Publishing revalidates `/dashboard`
+**A published strategy is not on the dashboard yet.** Publishing revalidates `/dashboard`
 and `/hive`, but a page you already had open will not update itself — reload it.

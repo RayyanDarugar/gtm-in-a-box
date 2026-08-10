@@ -3,13 +3,13 @@ import type { Jtbd } from '@/lib/types'
 
 /** Frozen — nothing interpolated. This is a cache prefix. */
 export const CLASSIFY_SYSTEM = `You route a founder's go-to-market question to the
-job-to-be-done categories whose documented playbooks would help answer it.
+job-to-be-done categories whose documented strategies would help answer it.
 
 Rules:
 1. Pick at most two categories. Two only when the question genuinely spans both.
 2. Pick by what the question is ASKING FOR, not by surface keyword overlap.
 3. If no category is a reasonable fit, set no_match true and return an empty list.
-   Do not force a weak match — a wrong category injects irrelevant playbooks and
+   Do not force a weak match — a wrong category injects irrelevant strategies and
    produces a worse answer than admitting the gap.
 4. Return only slugs from the supplied catalog. Never invent one.`
 

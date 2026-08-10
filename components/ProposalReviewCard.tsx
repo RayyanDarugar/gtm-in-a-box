@@ -107,7 +107,7 @@ export function ProposalReviewCard({
         <Field
           name={targetField}
           label="Or merge it into an existing category"
-          help="Moves any playbooks filed under this proposal across, then removes the proposal."
+          help="Moves any strategies filed under this proposal across, then removes the proposal."
         >
           <select
             id={targetField}

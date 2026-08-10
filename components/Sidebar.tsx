@@ -252,7 +252,7 @@ export function Sidebar({
 
         <NavLink
           href="/saved"
-          label="Saved playbooks"
+          label="Saved strategies"
           icon={<BookmarkIcon />}
           count={nav.savedPlaybookCount}
           active={on('/saved')}
@@ -298,7 +298,7 @@ export function Sidebar({
                 startsWith check would mark all three active at once. */}
             <NavLink
               href="/contribute"
-              label="Playbook"
+              label="Strategy"
               active={pathname === '/contribute'}
               indent
             />

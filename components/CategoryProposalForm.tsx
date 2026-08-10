@@ -20,7 +20,7 @@ export function CategoryProposalForm() {
     <>
       <p className="mb-5 text-sm text-[var(--ink-muted)]">
         New categories are reviewed before they appear in the library. If an existing category is
-        close, contributing a playbook to it is more useful than a near-duplicate.
+        close, contributing a strategy to it is more useful than a near-duplicate.
       </p>
 
       <form action={action} className="flex flex-col gap-5">

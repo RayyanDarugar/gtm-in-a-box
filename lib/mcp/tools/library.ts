@@ -19,8 +19,8 @@ export function registerLibraryTools(server: McpServer, ctx: ToolContext) {
     {
       title: 'List categories',
       description:
-        'Lists the published categories (jobs to be done) a playbook can be filed under. ' +
-        'Call this before creating a playbook: jtbd_id must be one of these ids, and a ' +
+        'Lists the published categories (jobs to be done) a strategy can be filed under. ' +
+        'Call this before creating a strategy: jtbd_id must be one of these ids, and a ' +
         'category that is merely proposed is not a valid home. If nothing here fits, say ' +
         'so rather than forcing it — new categories are proposed by a person in the app.',
       inputSchema: z.object({}),
@@ -29,12 +29,12 @@ export function registerLibraryTools(server: McpServer, ctx: ToolContext) {
   )
 
   server.registerTool(
-    'search_playbooks',
+    'search_strategies',
     {
-      title: 'Search playbooks',
+      title: 'Search strategies',
       description:
-        'Full-text search across published playbooks in the shared library, grouped by ' +
-        'category. Returns summaries — call get_playbook for the full detail of a ' +
+        'Full-text search across published strategies in the shared library, grouped by ' +
+        'category. Returns summaries — call get_strategies for the full detail of a ' +
         "category's plays. Drafts are never returned, including your own; use " +
         'list_my_drafts for those.',
       inputSchema: z.object({
@@ -53,11 +53,11 @@ export function registerLibraryTools(server: McpServer, ctx: ToolContext) {
   )
 
   server.registerTool(
-    'get_playbook',
+    'get_strategies',
     {
-      title: 'Get playbooks in a category',
+      title: 'Get strategies in a category',
       description:
-        'Returns the full published playbooks filed under one category, with their ' +
+        'Returns the full published strategies filed under one category, with their ' +
         'motions and assets. Use this to read how something was actually run before ' +
         'writing your own version of it.',
       inputSchema: z.object({
@@ -72,7 +72,7 @@ export function registerLibraryTools(server: McpServer, ctx: ToolContext) {
     {
       title: 'List my drafts',
       description:
-        'Your unfinished playbooks. Drafts are visible only to you until published, and ' +
+        'Your unfinished strategies. Drafts are visible only to you until published, and ' +
         'a draft still carrying a [NEED FROM YOU] marker cannot be published.',
       inputSchema: z.object({}),
     },

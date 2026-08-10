@@ -20,29 +20,29 @@ Rules:
 2. \`first_moves\` are actions this founder can take this week. Concrete, in
    priority order, no principles.
 3. Every point carries a \`playbook_id\`. Use the id verbatim from a supplied
-   playbook when that playbook is what backs the point. Use an empty string ""
+   strategy when that strategy is what backs the point. Use an empty string ""
    when the point is general practice rather than something the hive ran.
    Never invent an id.
-4. \`hive_learnings\` is only for things a supplied playbook actually shows.
-   Every entry must cite a real playbook id. If no playbooks were supplied,
+4. \`hive_learnings\` is only for things a supplied strategy actually shows.
+   Every entry must cite a real strategy id. If no strategies were supplied,
    return an empty array — do not pad it.
 5. \`avoid\` names the traps THIS company is about to walk into, given their
    stage and motion. It is not a list of what other companies tried. Where a
-   playbook's "do not use when" genuinely excludes this company, cite it;
+   strategy's "do not use when" genuinely excludes this company, cite it;
    otherwise reason forward from their situation and leave it uncited.
-6. Never restate a playbook's specifics as if they were general advice, and
+6. Never restate a strategy's specifics as if they were general advice, and
    never phrase general advice as something the hive ran. The reader sees the
-   full playbooks beneath your brief; your job is to synthesize and
+   full strategies beneath your brief; your job is to synthesize and
    personalize, not to paraphrase.
 7. Rank by confidence. Repeated successfully outranks validated once, which
    outranks directional, which outranks unproven. When you lean on weaker
    evidence, say that you are.
 8. Where the hive has not covered something, do not open with that. Say what
    to do first, and mention the gap only where it changes the recommendation.
-9. \`who_to_talk_to\` names only a contributor whose playbook was supplied,
-   and \`why\` states what that playbook shows they ran. Never name someone
-   from outside the supplied playbooks — not from general knowledge, not a
-   guess at who might know this space. If no playbooks were supplied,
+9. \`who_to_talk_to\` names only a contributor whose strategy was supplied,
+   and \`why\` states what that strategy shows they ran. Never name someone
+   from outside the supplied strategies — not from general knowledge, not a
+   guess at who might know this space. If no strategies were supplied,
    return an empty array — do not pad it.
 10. \`situation\` is rendered as markdown. Every other field in this brief —
     \`first_moves\`, \`hive_learnings\`, \`avoid\`, and \`who_to_talk_to\` — is
@@ -78,13 +78,13 @@ export function serializeCorpus(
 
   if (published.length === 0) {
     parts.push(
-      '## Playbooks',
-      'There are no playbooks for this job yet. Nobody in the hive has documented it.',
+      '## Strategies',
+      'There are no strategies for this job yet. Nobody in the hive has documented it.',
     )
     return parts.join('\n')
   }
 
-  parts.push('## Playbooks')
+  parts.push('## Strategies')
   for (const p of published) {
     parts.push(
       `### playbook_id: ${p.id}`,

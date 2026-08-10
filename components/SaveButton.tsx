@@ -16,11 +16,11 @@ export function SaveButton({ playbookId, saved }: { playbookId: string; saved: b
         type="submit"
         disabled={pending}
         aria-pressed={saved}
-        title={saved ? 'Remove from saved playbooks' : 'Save this playbook'}
+        title={saved ? 'Remove from saved strategies' : 'Save this strategy'}
         className="rounded p-1 transition hover:bg-[var(--surface-muted)] disabled:opacity-50"
       >
         <BookmarkIcon filled={saved} className="h-4 w-4" />
-        <span className="sr-only">{saved ? 'Remove from saved playbooks' : 'Save this playbook'}</span>
+        <span className="sr-only">{saved ? 'Remove from saved strategies' : 'Save this strategy'}</span>
       </button>
       {state.error && (
         <span className="font-[family-name:var(--font-space-mono)] text-xs" style={{ color: 'var(--gap)' }}>

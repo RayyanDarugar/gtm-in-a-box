@@ -77,9 +77,9 @@ export async function submitPlaybook(
 
     // No `values` on the success path — the form is replaced by the success
     // banner, and echoing them back would pre-fill the next contribution.
-    result = { ok: 'Thanks — your playbook is live in the library.' }
+    result = { ok: 'Thanks — your strategy is live in the library.' }
   } catch {
-    return { error: 'Something went wrong saving your playbook. Try again.', values }
+    return { error: 'Something went wrong saving your strategy. Try again.', values }
   }
 
   // Outside the try/catch on purpose: if revalidatePath throws, the save
@@ -161,7 +161,7 @@ export async function updateDraftPlaybook(
     publishedNow = status === 'published'
     // No `values` on the success path — see submittedValues.
     result = publishedNow
-      ? { ok: 'Thanks — your playbook is live in the library.' }
+      ? { ok: 'Thanks — your strategy is live in the library.' }
       : { ok: 'Saved. Clear the remaining markers to publish it.' }
   } catch {
     return { error: 'Something went wrong saving your changes. Try again.', values }
@@ -256,7 +256,7 @@ export async function proposeCategory(
     if (clash) {
       return clash.status === 'published'
         ? {
-            error: `"${clash.title}" already exists. Contribute a playbook to it instead.`,
+            error: `"${clash.title}" already exists. Contribute a strategy to it instead.`,
             values,
           }
         : { error: 'That category has already been proposed and is awaiting review.', values }

@@ -45,11 +45,11 @@ describe('serializeJobCatalog', () => {
     expect(text).toContain('2')
   })
 
-  // A job with no live playbooks is a weaker suggestion. The model should be
+  // A job with no live strategies is a weaker suggestion. The model should be
   // told so rather than discovering an empty shelf after the founder clicks.
-  it('marks a job with no playbooks as having no coverage', () => {
+  it('marks a job with no strategies as having no coverage', () => {
     const text = serializeJobCatalog([jtbd({ playbook_count: 0 })])
-    expect(text.toLowerCase()).toContain('no playbooks')
+    expect(text.toLowerCase()).toContain('no strategies')
   })
 
   // jtbd.sort_order has no unique constraint, so ties are possible and Postgres

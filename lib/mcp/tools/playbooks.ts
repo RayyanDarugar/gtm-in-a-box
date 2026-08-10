@@ -53,11 +53,11 @@ const EDITORIAL =
 
 export function registerPlaybookTools(server: McpServer, ctx: ToolContext) {
   server.registerTool(
-    'create_draft_playbook',
+    'create_draft_strategy',
     {
-      title: 'Create a draft playbook',
+      title: 'Create a draft strategy',
       description:
-        'Files a new playbook as a DRAFT, visible only to you until you publish it. ' +
+        'Files a new strategy as a DRAFT, visible only to you until you publish it. ' +
         'Nothing you create here reaches the shared library on its own. ' +
         `Call list_jtbds first for a valid jtbd_id. ${EDITORIAL}`,
       inputSchema: PLAYBOOK_FIELDS,
@@ -78,15 +78,15 @@ export function registerPlaybookTools(server: McpServer, ctx: ToolContext) {
   )
 
   server.registerTool(
-    'update_draft_playbook',
+    'update_draft_strategy',
     {
-      title: 'Update a draft playbook',
+      title: 'Update a draft strategy',
       description:
         'Revises one of your drafts. The draft stays a draft: this tool cannot publish, ' +
-        'however complete the content becomes. Use publish_playbook for that. ' +
-        `Send the whole playbook, not just changed fields — omitted fields are cleared. ${EDITORIAL}`,
+        'however complete the content becomes. Use publish_strategy for that. ' +
+        `Send the whole strategy, not just changed fields — omitted fields are cleared. ${EDITORIAL}`,
       inputSchema: PLAYBOOK_FIELDS.extend({
-        playbookId: z.string().uuid().describe('A draft id from list_my_drafts.'),
+        strategyId: z.string().uuid().describe('A draft id from list_my_drafts.'),
       }),
     },
     async (args) => {
@@ -99,7 +99,7 @@ export function registerPlaybookTools(server: McpServer, ctx: ToolContext) {
       const result = await updatePlaybook(
         ctx.db,
         ctx.identity,
-        args.playbookId,
+        args.strategyId,
         normalized,
         'needs_review',
       )
@@ -110,7 +110,7 @@ export function registerPlaybookTools(server: McpServer, ctx: ToolContext) {
   )
 
   server.registerTool(
-    'publish_playbook',
+    'publish_strategy',
     {
       title: 'Publish a draft',
       description:
@@ -118,7 +118,7 @@ export function registerPlaybookTools(server: McpServer, ctx: ToolContext) {
         'the community reads it and it can be injected into their briefs. Refuses while ' +
         'any [NEED FROM YOU] marker remains. Requires confirm: true.',
       inputSchema: z.object({
-        playbookId: z.string().uuid().describe('A draft id from list_my_drafts.'),
+        strategyId: z.string().uuid().describe('A draft id from list_my_drafts.'),
         confirm: z.boolean().optional(),
       }),
     },
@@ -127,7 +127,7 @@ export function registerPlaybookTools(server: McpServer, ctx: ToolContext) {
         args,
         'publish this draft into the shared library, where every founder reads it',
       )
-      const result = await publishDraft(ctx.db, ctx.identity, args.playbookId)
+      const result = await publishDraft(ctx.db, ctx.identity, args.strategyId)
       if (!result.ok) throw new Error(result.error)
       // Now visible to everyone, so the library pages must not stay stale.
       ctx.revalidate.add('/dashboard')
@@ -145,7 +145,7 @@ export function registerPlaybookTools(server: McpServer, ctx: ToolContext) {
         'Deletes one of your drafts and everything attached to it. Cannot be undone. ' +
         'Requires confirm: true.',
       inputSchema: z.object({
-        playbookId: z.string().uuid().describe('A draft id from list_my_drafts.'),
+        strategyId: z.string().uuid().describe('A draft id from list_my_drafts.'),
         confirm: z.boolean().optional(),
       }),
     },
@@ -156,7 +156,7 @@ export function registerPlaybookTools(server: McpServer, ctx: ToolContext) {
       const { data, error } = await ctx.db
         .from('playbooks')
         .delete()
-        .eq('id', args.playbookId)
+        .eq('id', args.strategyId)
         .eq('created_by', ctx.identity.profileId)
         .eq('status', 'needs_review')
         .select('id')
@@ -164,7 +164,7 @@ export function registerPlaybookTools(server: McpServer, ctx: ToolContext) {
       // Zero rows is a success with nothing affected, not an error.
       if (!data || data.length === 0) throw new Error('Could not find that draft.')
       ctx.revalidate.add('/contribute')
-      return json({ discarded: args.playbookId })
+      return json({ discarded: args.strategyId })
     },
   )
 }

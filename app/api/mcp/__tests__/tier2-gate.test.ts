@@ -73,9 +73,9 @@ async function callTool(name: string, args: Record<string, unknown>) {
 /** Arguments valid in every respect EXCEPT the missing confirm: true, so the
  *  gate is the only thing that can reject them. */
 const TIER_2: [string, Record<string, unknown>, string, () => void][] = [
-  ['publish_playbook', { playbookId: ID },
+  ['publish_strategy', { strategyId: ID },
    'publish this draft into the shared library', () => expect(publishDraft).not.toHaveBeenCalled()],
-  ['discard_draft', { playbookId: ID },
+  ['discard_draft', { strategyId: ID },
    'discard this draft permanently', () => expect(deleted).not.toHaveBeenCalled()],
   ['add_org_context', { label: 'Positioning', text: 'How we sell.' },
    're-sent, uncached', () => expect(addOrgContext).not.toHaveBeenCalled()],
@@ -102,7 +102,7 @@ describe('Tier 2 tools refuse without confirm', () => {
   })
 })
 
-describe('update_draft_playbook cannot publish', () => {
+describe('update_draft_strategy cannot publish', () => {
   beforeEach(() => {
     updatePlaybook.mockReset()
     updatePlaybook.mockResolvedValue({ ok: true, playbookId: ID })
@@ -112,8 +112,8 @@ describe('update_draft_playbook cannot publish', () => {
   // publishes through the web form. This is the test that fails if anyone
   // later moves the status decision back inside the shared write function.
   it('forces needs_review however complete the content is', async () => {
-    await callTool('update_draft_playbook', {
-      playbookId: ID,
+    await callTool('update_draft_strategy', {
+      strategyId: ID,
       jtbd_id: ID,
       one_sentence: 'How we ran design partner interviews',
       what_we_tried: 'Six interviews over two weeks, all recorded.',
@@ -127,9 +127,9 @@ describe('update_draft_playbook cannot publish', () => {
 })
 
 describe('Tier 1 tools are not gated', () => {
-  it('create_draft_playbook needs no confirmation', async () => {
+  it('create_draft_strategy needs no confirmation', async () => {
     createPlaybook.mockResolvedValue({ ok: true, playbookId: ID })
-    const { isError } = await callTool('create_draft_playbook', {
+    const { isError } = await callTool('create_draft_strategy', {
       jtbd_id: ID,
       one_sentence: 'How we ran design partner interviews',
       what_we_tried: 'Six interviews over two weeks.',
@@ -139,9 +139,9 @@ describe('Tier 1 tools are not gated', () => {
   })
 
   // The invariant carried over from ingestion: never born published.
-  it('create_draft_playbook always writes needs_review', async () => {
+  it('create_draft_strategy always writes needs_review', async () => {
     createPlaybook.mockResolvedValue({ ok: true, playbookId: ID })
-    await callTool('create_draft_playbook', {
+    await callTool('create_draft_strategy', {
       jtbd_id: ID,
       one_sentence: 'x',
       what_we_tried: 'y',

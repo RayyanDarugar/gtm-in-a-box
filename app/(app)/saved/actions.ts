@@ -27,7 +27,7 @@ export async function toggleSavedPlaybook(
 ): Promise<ActionState> {
   const playbookId = String(formData.get('playbook_id') ?? '').trim()
   const wasSaved = formData.get('saved') === 'true'
-  if (!playbookId) return { error: 'Missing playbook. Reload the page.' }
+  if (!playbookId) return { error: 'Missing strategy. Reload the page.' }
 
   try {
     const supabase = await createServerClient()

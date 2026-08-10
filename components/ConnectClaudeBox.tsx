@@ -73,8 +73,8 @@ export function ConnectClaudeBox({
       <div>
         <h2 className="text-lg font-semibold">Connect Claude</h2>
         <p className="mt-1 text-sm text-[var(--ink-muted)]">
-          Work with the hive from your own Claude session — search playbooks while you
-          work, and turn what you just described into a draft playbook without retyping
+          Work with the hive from your own Claude session — search strategies while you
+          work, and turn what you just described into a draft strategy without retyping
           it. Drafts stay private to you until you publish them.
         </p>
       </div>

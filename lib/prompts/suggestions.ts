@@ -44,8 +44,8 @@ export function buildSuggestionsRequest(candidates: JtbdSummary[], org: Org) {
   const shortlist = candidates
     .map(
       (c) =>
-        `- ${c.slug} — ${c.title}. ${c.so_that} (${c.playbook_count} playbook${
-          c.playbook_count === 1 ? '' : 's'
+        `- ${c.slug} — ${c.title}. ${c.so_that} (${c.playbook_count} strateg${
+          c.playbook_count === 1 ? 'y' : 'ies'
         }, strongest evidence: ${c.top_confidence ?? 'unstated'})`,
     )
     .join('\n')

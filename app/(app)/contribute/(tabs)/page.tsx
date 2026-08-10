@@ -71,7 +71,7 @@ export default async function ContributePlaybookPage() {
           Have a transcript or a doc instead?
         </h2>
         <p className="mb-5 text-[var(--ink-muted)]">
-          Upload it and we&apos;ll draft the playbook for you to check over, instead of you
+          Upload it and we&apos;ll draft the strategy for you to check over, instead of you
           filling in the form below by hand.
         </p>
         <div

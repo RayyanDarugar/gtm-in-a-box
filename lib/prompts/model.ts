@@ -13,7 +13,7 @@ export const MODEL = 'claude-sonnet-5' as const
  * regenerated rather than served — a voice change must not surface as stale
  * content the reader is merely nudged to refresh.
  */
-export const PROMPT_VERSION = '2026-08-05b'
+export const PROMPT_VERSION = '2026-08-10-strategies'
 
 export type CallPath =
   | 'brief'

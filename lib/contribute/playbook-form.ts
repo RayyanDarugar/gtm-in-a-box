@@ -13,7 +13,7 @@ export const playbookFormSchema = z.object({
   // Messages are user-facing: these three are the only reachable failures on
   // this form, and zod's defaults ("Too small: expected string to have >=1
   // characters") are not something to show a founder mid-contribution.
-  jtbd_id: z.string().min(1, 'Choose the job this playbook belongs to.'),
+  jtbd_id: z.string().min(1, 'Choose the job this strategy belongs to.'),
   one_sentence: z.string().min(1, 'Sum it up in one sentence — this becomes the card title.'),
   what_we_tried: z
     .string()

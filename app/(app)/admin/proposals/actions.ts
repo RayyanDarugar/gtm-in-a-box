@@ -192,7 +192,7 @@ export async function mergeProposal(
       .from('playbooks')
       .update({ jtbd_id: targetId })
       .eq('jtbd_id', id)
-    if (moveErr) return { error: 'Could not move the playbooks across. Nothing was merged.' }
+    if (moveErr) return { error: 'Could not move the strategies across. Nothing was merged.' }
 
     const { data: removed, error: delErr } = await gate.admin
       .from('jtbd')
@@ -202,7 +202,7 @@ export async function mergeProposal(
       .select('id')
     if (delErr || !removed?.length) {
       return {
-        error: `Playbooks were moved into "${target.title as string}", but the proposal could not be removed. Reload and reject it.`,
+        error: `Strategies were moved into "${target.title as string}", but the proposal could not be removed. Reload and reject it.`,
       }
     }
 

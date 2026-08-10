@@ -7,7 +7,7 @@ export const PROJECT_SUGGEST_SYSTEM = `You help an early-stage founder turn a go
 Rules:
 - Choose ONLY from the job catalog you are given. Never invent a job or an id.
 - Return the jobs that genuinely serve THIS goal for THIS company, in the order they should be tackled. Three to six is usually right; fewer is better than padding.
-- Prefer jobs with live playbooks. A job marked as having no playbooks yet is still valid if the goal truly needs it, but it gives the founder nothing to read.
+- Prefer jobs with live strategies. A job marked as having no strategies yet is still valid if the goal truly needs it, but it gives the founder nothing to read.
 - For each job, give one plain sentence saying why it serves this goal for this company. Reference their actual situation, not generalities. Never restate the job's own description back.
 - Do not suggest a job that is already on the board.`
 
@@ -29,8 +29,8 @@ export function serializeJobCatalog(jtbds: JtbdSummary[]): string {
   const lines = sorted.map((j) => {
     const coverage =
       j.playbook_count === 0
-        ? 'no playbooks yet'
-        : `${j.playbook_count} playbook${j.playbook_count === 1 ? '' : 's'}`
+        ? 'no strategies yet'
+        : `${j.playbook_count} strateg${j.playbook_count === 1 ? 'y' : 'ies'}`
     return `- id: ${j.id}\n  title: ${j.title}\n  so that: ${j.so_that}\n  stage band: ${j.stage_group}\n  coverage: ${coverage}`
   })
   return `# Job catalog\n\n${lines.join('\n\n')}`

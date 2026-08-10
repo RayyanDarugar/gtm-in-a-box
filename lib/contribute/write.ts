@@ -148,7 +148,7 @@ export async function publishDraft(
     return {
       ok: false,
       error:
-        `This draft still needs: ${fields}. Fill those in with update_draft_playbook, ` +
+        `This draft still needs: ${fields}. Fill those in with update_draft_strategy, ` +
         `then publish.`,
     }
   }
@@ -227,7 +227,7 @@ export async function createPlaybook(
     .select('id')
     .single()
   if (insertErr || !inserted) {
-    return { ok: false, error: 'Could not save your playbook. Try again.' }
+    return { ok: false, error: 'Could not save your strategy. Try again.' }
   }
   const playbookId = inserted.id as string
 

@@ -64,7 +64,7 @@ describe('serializeChatCorpus', () => {
   })
 
   it('states the gap plainly when no sections matched', () => {
-    expect(serializeChatCorpus([])).toMatch(/no .*playbooks/i)
+    expect(serializeChatCorpus([])).toMatch(/no .*strategies/i)
   })
 
   it('excludes needs_review playbooks', () => {

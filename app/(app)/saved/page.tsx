@@ -12,7 +12,7 @@ export default async function SavedPlaybooksPage() {
   } catch {
     return (
       <main className="mx-auto max-w-4xl p-8">
-        <p className="mt-8 text-[var(--ink-muted)]">Could not load your saved playbooks right now.</p>
+        <p className="mt-8 text-[var(--ink-muted)]">Could not load your saved strategies right now.</p>
       </main>
     )
   }
@@ -20,7 +20,7 @@ export default async function SavedPlaybooksPage() {
   return (
     <main className="mx-auto max-w-4xl p-8">
       <header className="mb-8">
-        <h1 className="text-5xl font-semibold">Saved playbooks</h1>
+        <h1 className="text-5xl font-semibold">Saved strategies</h1>
         <p className="mt-2 text-[var(--ink-muted)]">
           The ones you bookmarked to come back to.
         </p>
@@ -30,7 +30,7 @@ export default async function SavedPlaybooksPage() {
         <div className="rounded-lg border-2 p-6" style={{ borderColor: 'var(--gap)' }}>
           <p className="font-semibold">Nothing saved yet.</p>
           <p className="mt-2 text-sm text-[var(--ink-muted)]">
-            Open any playbook in the library and click the bookmark to keep it here.
+            Open any strategy in the library and click the bookmark to keep it here.
           </p>
         </div>
       ) : (

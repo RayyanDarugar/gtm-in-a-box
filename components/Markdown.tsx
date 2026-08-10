@@ -42,7 +42,7 @@ export function Markdown({
               return (
                 <a
                   href={`/library/${slug}#playbook-${id}`}
-                  title="Jump to the playbook this came from"
+                  title="Jump to the strategy this came from"
                   className={`${className} underline`}
                   style={{ background: 'var(--surface-muted)' }}
                 >

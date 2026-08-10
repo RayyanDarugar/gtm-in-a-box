@@ -36,14 +36,14 @@ export function JtbdCard({
         ) : (
           <>
             <span className="font-[family-name:var(--font-space-mono)] text-xs text-[var(--ink-muted)]">
-              {jtbd.playbook_count} playbook{jtbd.playbook_count === 1 ? '' : 's'}
+              {jtbd.playbook_count} strateg{jtbd.playbook_count === 1 ? 'y' : 'ies'}
             </span>
             <ConfidenceBadge level={jtbd.top_confidence} />
           </>
         )}
         {matchedPlaybookCount > 0 && (
           <span className="font-[family-name:var(--font-space-mono)] text-xs text-[var(--ink-muted)]">
-            {matchedPlaybookCount} matching playbook{matchedPlaybookCount === 1 ? '' : 's'}
+            {matchedPlaybookCount} matching strateg{matchedPlaybookCount === 1 ? 'y' : 'ies'}
           </span>
         )}
       </div>

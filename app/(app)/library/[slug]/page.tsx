@@ -25,7 +25,7 @@ export default async function LibraryDetailPage({
           className="font-[family-name:var(--font-space-mono)] text-xs underline">
           ← Library
         </Link>
-        <p className="mt-8 text-[var(--ink-muted)]">Could not load this playbook right now.</p>
+        <p className="mt-8 text-[var(--ink-muted)]">Could not load this strategy right now.</p>
       </main>
     )
   }
@@ -51,7 +51,7 @@ export default async function LibraryDetailPage({
           className="font-[family-name:var(--font-space-mono)] text-xs underline">
           ← Library
         </Link>
-        <p className="mt-8 text-[var(--ink-muted)]">Could not load this playbook right now.</p>
+        <p className="mt-8 text-[var(--ink-muted)]">Could not load this strategy right now.</p>
       </main>
     )
   }
@@ -93,8 +93,8 @@ export default async function LibraryDetailPage({
       <section className="mt-10">
         <h2 className="mb-4 font-[family-name:var(--font-space-mono)] text-sm uppercase tracking-wide text-[var(--ink-muted)]">
           {playbooks.length > 0
-            ? `${playbooks.length} playbook${playbooks.length === 1 ? '' : 's'} from the hive`
-            : 'No playbooks yet'}
+            ? `${playbooks.length} strateg${playbooks.length === 1 ? 'y' : 'ies'} from the hive`
+            : 'No strategies yet'}
         </h2>
 
         {playbooks.length === 0 ? (

@@ -125,12 +125,12 @@ export async function deleteOrphanedPlaybook(
   if (removed?.length === 1) {
     return {
       removed: true,
-      error: 'Something went wrong saving your playbook. Nothing was saved — try again.',
+      error: 'Something went wrong saving your strategy. Nothing was saved — try again.',
     }
   }
   return {
     removed: false,
     error:
-      'Something went wrong finishing your playbook. It was created but may be incomplete — contact the workspace owner.',
+      'Something went wrong finishing your strategy. It was created but may be incomplete — contact the workspace owner.',
   }
 }

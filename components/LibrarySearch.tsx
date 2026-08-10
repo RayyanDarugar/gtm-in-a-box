@@ -35,7 +35,7 @@ export function LibrarySearch({
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search jobs and playbooks — e.g. cold outreach, design partners"
+        placeholder="Search jobs and strategies — e.g. cold outreach, design partners"
         aria-label="Search the GTM library"
         className="mb-8 w-full rounded border border-[var(--border)] p-3 text-base"
         style={{ background: 'var(--surface)' }}

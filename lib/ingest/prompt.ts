@@ -36,7 +36,7 @@ Rules:
 3. \`one_sentence\` and \`what_we_tried\` must be grounded in the document. If you
    cannot fill both from what you were given, this is not a play — leave it out
    entirely rather than emitting a thin candidate. \`one_sentence\` becomes the
-   playbook's title everywhere it is read, so write it as a title: what they did
+   strategy's title everywhere it is read, so write it as a title: what they did
    and what it was for, in one plain clause. Not a recap of how it went.
 4. Where the document gestures at something without stating it, write
    "[NEED FROM YOU] " followed by exactly what is missing. Where the document is
@@ -63,7 +63,7 @@ Rules:
     say which part of the document matters — it cannot supply a fact, a number,
     or an outcome. If it claims something the document does not support, the
     document wins: leave the field empty or mark it, and never write the note's
-    claim into a playbook as though the document said it.
+    claim into a strategy as though the document said it.
 
 What each field is for. Fill one only where the document supports it — a thin,
 padded field is worse than an absent one, because the reader has to work out
@@ -74,7 +74,7 @@ that it says nothing.
 \`use_when\` — the situation that makes this the right move: stage, motion, team
   shape, what has to already be true.
 \`do_not_use_when\` — where this would waste someone's month. The exclusion is
-  often the most valuable line in a playbook; write one wherever the document
+  often the most valuable line in a strategy; write one wherever the document
   supports it.
 \`desired_outcome\` — what success looks like, stated as a result rather than an
   activity.

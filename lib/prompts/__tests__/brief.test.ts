@@ -92,8 +92,8 @@ describe('serializeCorpus', () => {
     expect(serializeCorpus(withGuide, [pb()])).toContain('# How to build a list')
   })
 
-  it('states the gap explicitly when there are no playbooks', () => {
-    expect(serializeCorpus(jtbd, [])).toMatch(/no playbooks/i)
+  it('states the gap explicitly when there are no strategies', () => {
+    expect(serializeCorpus(jtbd, [])).toMatch(/no strategies/i)
   })
 })
 
@@ -213,22 +213,22 @@ describe('BRIEF_SYSTEM', () => {
   })
 
   // who_to_talk_to had no rule at all — nothing told the model it could only
-  // name a contributor actually present in a supplied playbook. Without this,
-  // a job with no playbooks could still get a name pulled from world
+  // name a contributor actually present in a supplied strategy. Without this,
+  // a job with no strategies could still get a name pulled from world
   // knowledge, which the sanitizer alone cannot catch (it has no idea what
   // "world knowledge" looks like — it only has the injected allowlist).
-  it('restricts who_to_talk_to to contributors from supplied playbooks', () => {
+  it('restricts who_to_talk_to to contributors from supplied strategies', () => {
     expect(BRIEF_SYSTEM).toContain('who_to_talk_to')
     expect(BRIEF_SYSTEM).toMatch(
-      /who_to_talk_to[\s\S]*only a contributor whose playbook was supplied/i,
+      /who_to_talk_to[\s\S]*only a contributor whose strategy was supplied/i,
     )
   })
 
-  it('tells the model to return an empty who_to_talk_to array with no playbooks, same as hive_learnings', () => {
+  it('tells the model to return an empty who_to_talk_to array with no strategies, same as hive_learnings', () => {
     // \s+ rather than literal spaces: the prompt hard-wraps at ~78 columns,
     // so this phrase legitimately breaks across a newline in rule 4 already.
     const matches = BRIEF_SYSTEM.match(
-      /if\s+no\s+playbooks\s+were\s+supplied,\s+return\s+an\s+empty\s+array/gi,
+      /if\s+no\s+strategies\s+were\s+supplied,\s+return\s+an\s+empty\s+array/gi,
     )
     expect(matches).not.toBeNull()
     expect(matches!.length).toBeGreaterThanOrEqual(2)
